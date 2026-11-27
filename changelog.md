@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A brace-initialized default value in a function with a body (`void f(V v = {}) { ... }`) no longer hides the function and the declarations after it: srcML ([#1833](https://github.com/srcML/srcML/issues/1833)) mixed them in one declaration. The `= {...}` default values are rewritten before srcML, and restored after (`SrcmlcppOptions.fix_brace_init_default_value`, on by default). A function declared with such a value also keeps its comment
 - Default values: nothing is translated inside a C++ string literal any more. A printf format such as `"%.3f"` was published as `"%.3"` in the stubs (its `3f` was taken for a float literal)
 - `codemanip.code_utils.append_regex(current, *extra)`: typed helper to extend a regex option (replaces `options.xxx__regex += "|..."`, which does not type-check since these options may also hold a matcher function)
 - Custom bindings: new placeholder `LG_CPP_CLASS_NAME` (C++ class name with template arguments), so that custom class bindings can be written for template specializations

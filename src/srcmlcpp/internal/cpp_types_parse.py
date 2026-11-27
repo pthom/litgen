@@ -322,7 +322,9 @@ def parse_decl(
             else:
                 result.decl_name = decl_name_and_array
         elif child_tag == "init":
-            result.initial_value_code = _parse_init_expr(child)
+            result.initial_value_code = fix_brace_init_default_value.restore_brace_init_default_value(
+                _parse_init_expr(child)
+            )
         elif child_tag == "argument_list":
             # initializer list
             result.initial_value_via_initializer_list = True

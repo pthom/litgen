@@ -28,6 +28,7 @@ from srcmlcpp.internal import (
     code_to_srcml,
     srcml_comments,
     cpp_types_parse,
+    fix_brace_init_default_value,
 )
 from srcmlcpp.srcmlcpp_exception import SrcmlcppException
 from srcmlcpp.srcmlcpp_options import SrcmlcppOptions
@@ -64,6 +65,9 @@ def code_to_srcml_wrapper(
         # strings, ...). Today users have to detect this with a landmark
         # string. Signature break; update srcmlcpp_options.py in lockstep.
         code = options.code_preprocess_function(code)
+
+    if options.fix_brace_init_default_value:
+        code = fix_brace_init_default_value.rewrite_brace_init_default_values(code)
 
     code_cache.store_cached_code(filename, code)
 

@@ -8,6 +8,15 @@ However,
 is parsed as a decl_stmt
 
 These are painful hacks, which should removed as soon as this is fixed inside srcML.
+
+Two workarounds:
+    * rewrite_brace_init_default_values(): before srcML, a text rewrite of `= {...}` (one level of braces,
+      followed by "," or ")") into `= __srcmlcpp_brace_init__(...)`. It also covers a function with a body, e.g.
+          void Foo(V v = {}) { Bar(v); }
+      that srcML parses as one decl_stmt which swallows the body and the next declarations.
+      After the parse, restore_brace_init_default_value() gives back the `{...}` initial values.
+    * change_decl_stmt_to_function_decl_if_suspicious() and change_macro_to_constructor(): after srcML,
+      fix the parsed tree (for code that did not go through the rewrite).
 """
 
 from __future__ import annotations
@@ -15,6 +24,7 @@ from __future__ import annotations
 
 from typing import Optional
 import copy
+import re
 import srcmlcpp
 from srcmlcpp.cpp_types import (
     CppFunctionDecl,
@@ -26,6 +36,34 @@ from srcmlcpp.cpp_types import (
     CppStruct,
 )
 from srcmlcpp.internal.code_to_srcml import srcml_to_code
+
+
+BRACE_INIT_TOKEN = "__srcmlcpp_brace_init__("
+
+# A comment or a string literal (kept as is), or a default value `= {...}` that ends a parameter (followed by "," or ")")
+_BRACE_INIT_DEFAULT_RE = re.compile(
+    r'(//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*")'  # group 1: a comment or a string, unchanged
+    r"|(=\s*)\{([^{}]*)\}(?=\s*[,)])",  # groups 2 and 3: "= " and the content of the braces
+    re.DOTALL,
+)
+
+
+def rewrite_brace_init_default_values(code: str) -> str:
+    """`void f(V v = {1, 2})` -> `void f(V v = __srcmlcpp_brace_init__(1, 2))`, before srcML (one level of braces)"""
+
+    def replace(m: re.Match[str]) -> str:
+        if m.group(1) is not None:
+            return m.group(1)
+        return m.group(2) + BRACE_INIT_TOKEN + m.group(3) + ")"
+
+    return _BRACE_INIT_DEFAULT_RE.sub(replace, code)
+
+
+def restore_brace_init_default_value(initial_value_code: str) -> str:
+    """`__srcmlcpp_brace_init__(1, 2)` -> `{1, 2}`; other values are unchanged"""
+    if initial_value_code.startswith(BRACE_INIT_TOKEN) and initial_value_code.endswith(")"):
+        return "{" + initial_value_code[len(BRACE_INIT_TOKEN) : -1] + "}"
+    return initial_value_code
 
 
 def _elt_text_and_tail(v: srcmlcpp.SrcmlWrapper) -> str:
