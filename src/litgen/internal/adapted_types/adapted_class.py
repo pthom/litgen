@@ -235,6 +235,12 @@ class AdaptedClassMember(AdaptedDecl):
             is_readonly = True
         return is_readonly
 
+    def _is_nullable_pointer(self) -> bool:
+        """A pointer member whose default is nullptr: Optional in the stub, and settable to None"""
+        is_pointer = "*" in self.cpp_element().cpp_type.modifiers
+        is_null_by_default = self.cpp_element().initial_value_code.strip() in ("nullptr", "NULL")
+        return is_pointer and is_null_by_default
+
     def _str_pydef_lines_field(self) -> list[str]:
         qualified_struct_name = self.class_parent.cpp_element().qualified_class_name_with_specialization()
         location = self._elm_info_original_location_cpp()
@@ -251,7 +257,11 @@ class AdaptedClassMember(AdaptedDecl):
         if cpp_type.is_static():
             pybind_definition_mode += "_static"
 
-        r = f'.{pybind_definition_mode}("{name_python}", &{qualified_struct_name}::{name_cpp}, "{comment}"){location}'
+        # nanobind's setter refuses None for a pointer, unless told (pybind11's accepts it)
+        accepts_none = not is_pybind11 and self._is_nullable_pointer() and not self._is_published_readonly()
+        maybe_setter_none = 'nb::for_setter(nb::arg("value").none()), ' if accepts_none else ""
+
+        r = f'.{pybind_definition_mode}("{name_python}", &{qualified_struct_name}::{name_cpp}, {maybe_setter_none}"{comment}"){location}'
         return [r]
 
     # override
@@ -270,10 +280,7 @@ class AdaptedClassMember(AdaptedDecl):
         default_value_python = self.decl_value_python()
 
         # Pointer members with nullptr default should be Optional
-        if "*" in self.cpp_element().cpp_type.modifiers and self.cpp_element().initial_value_code.strip() in (
-            "nullptr",
-            "NULL",
-        ):
+        if self._is_nullable_pointer():
             decl_type_python = f"Optional[{decl_type_python}]"
             default_value_python = "None"
         if len(default_value_python) > 0:

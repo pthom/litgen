@@ -733,6 +733,39 @@ def test_pointer_member_with_nullptr_default() -> None:
     )
 
 
+def test_pointer_member_with_nullptr_default_settable_to_none() -> None:
+    """With nanobind, a pointer member with a nullptr default can be set back to None from Python"""
+    code = """
+    struct Font;
+    struct Options {
+        Font* MainFont = nullptr;
+        Font* OtherFont;
+        const char* Label = nullptr;
+    };
+    """
+    options = litgen.LitgenOptions()
+    options.bind_library = litgen.BindLibraryType.nanobind
+    generated_code = litgen.generate_code(options, code)
+    code_utils.assert_are_codes_equal(
+        generated_code.pydef_code,
+        """
+        auto pyClassOptions =
+            nb::class_<Options>
+                (m, "Options", "")
+            .def(nb::init<>()) // implicit default constructor
+            .def_rw("main_font", &Options::MainFont, nb::for_setter(nb::arg("value").none()), "")
+            .def_rw("other_font", &Options::OtherFont, "")
+            .def_ro("label", &Options::Label, "")
+            ;
+        """,
+    )
+
+    # pybind11 accepts None for a pointer: nothing to add
+    options.bind_library = litgen.BindLibraryType.pybind11
+    generated_code = litgen.generate_code(options, code)
+    assert "for_setter" not in generated_code.pydef_code
+
+
 def test_enum_function_name_clash() -> None:
     """Test that a function name doesn't corrupt enum values in default expressions.
 
