@@ -562,7 +562,9 @@ class _AdaptBuffersHelper:
         if idx_param > 0 and self._is_buffer_template_or_not(idx_param - 1):
             previous_name = _._param_name(idx_param - 1)
             name = _._param_name(idx_param)
-            function_name_python = cpp_to_python.function_name_to_python(self.options, self.function_infos.function_name)
+            function_name_python = cpp_to_python.function_name_to_python(
+                self.options, self.function_infos.function_name
+            )
             check = f"""
                         // {previous_name} and {name} share the same count
                         if ({name}_count != {previous_name}_count)

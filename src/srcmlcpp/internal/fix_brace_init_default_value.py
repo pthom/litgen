@@ -37,7 +37,6 @@ from srcmlcpp.cpp_types import (
 )
 from srcmlcpp.internal.code_to_srcml import srcml_to_code
 
-
 BRACE_INIT_TOKEN = "__srcmlcpp_brace_init__("
 
 # A comment or a string literal (kept as is), or a default value `= {...}` that ends a parameter (followed by "," or ")")

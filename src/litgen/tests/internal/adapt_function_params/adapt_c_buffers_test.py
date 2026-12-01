@@ -421,7 +421,7 @@ def test_two_buffers_one_count():
     MY_API void foo(const float *xs, const float *ys, int count);
     """
     generated_code = gen_pydef_code(code)
-    assert 'if (ys_count != xs_count)' in generated_code
+    assert "if (ys_count != xs_count)" in generated_code
     assert 'throw std::runtime_error("foo: xs and ys must have the same length");' in generated_code
     # each buffer has its own count: nothing to compare
     code = """
