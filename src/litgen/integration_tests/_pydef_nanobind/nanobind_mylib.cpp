@@ -1457,7 +1457,9 @@ void py_init_module_lg_mylib(nb::module_& m)
 
 
     m.def("fn_brace",
-        FnBrace, nb::arg("foo_brace") = FooBrace{}, nb::arg("ints") = std::vector<int>{1, 2, 3});
+        FnBrace,
+        nb::arg("foo_brace") = FooBrace{}, nb::arg("ints") = std::vector<int>{1, 2, 3},
+        "Must be last in the generation (see explanation inside test_change_decl_stmt_to_function_decl_if_suspicious)");
 
     { // <namespace MathFunctions>
         nb::module_ pyNsMathFunctions = m.def_submodule("math_functions", " Vectorizable functions example\n    Numeric functions (i.e. function accepting and returning only numeric params or py::array), can be vectorized\n    i.e. they will accept numpy arrays as an input.\n\n Auto-vectorization is enabled via the following options:\n     options.fn_namespace_vectorize__regex: str = r\"^MathFunctions$\"\n     options.fn_vectorize__regex = r\".*\"\n");

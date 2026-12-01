@@ -20,6 +20,7 @@ class FooBrace:
 def fn_brace(
     foo_brace: FooBrace = FooBrace(), ints: List[int] = List[int](1, 2, 3)
 ) -> int:
+    """Must be last in the generation (see explanation inside test_change_decl_stmt_to_function_decl_if_suspicious)"""
     pass
 
 ####################    </generated_from:brace_init_default_value.h>    ####################
