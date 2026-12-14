@@ -150,7 +150,9 @@ class AdaptedClassMember(AdaptedDecl):
             return False
         elif cpp_decl.is_c_array_known_fixed_size():
             return self._check_can_add_c_array_known_fixed_size()
-        elif self.options.class_template_options.shall_exclude_type(self.cpp_element().cpp_type):
+        elif self.options.class_template_options.shall_exclude_type(
+            cpp_decl.cpp_type, f"member {cpp_decl.cpp_scope().qualified_name(cpp_decl.decl_name)}"
+        ):
             return False
         else:
             return True
@@ -1020,14 +1022,11 @@ class AdaptedClass(AdaptedElement):
     def _tpl_instantiations(self) -> _AdaptedInstantiatedTemplateClasses:
         assert self.cpp_element().is_template_partially_specialized()
 
-        matching_template_spec = None
-        for template_spec in self.options.class_template_options.specs:
-            if code_utils.does_match_regex_or_matcher(template_spec.name_regex, self.cpp_element().class_name):
-                matching_template_spec = template_spec
-
+        matching_template_spec = self.options.class_template_options.matching_spec(self.cpp_element().class_name)
         if matching_template_spec is None:
             self.cpp_element().emit_warning(
-                f"Ignoring template class {self.cpp_element().class_name} . You might need to set LitgenOptions.class_template_options",
+                f"Ignoring template class {self.cpp_element().cpp_scope_str(True)}. "
+                "Configure LitgenOptions.class_template_options.add_specialization() or add_ignore().",
                 WarningType.LitgenTemplateClassIgnore,
             )
             return _AdaptedInstantiatedTemplateClasses([], [])
@@ -1284,7 +1283,7 @@ class PythonNamedConstructorHelper:
             members_decls = self.cpp_class.get_members(access_type=CppAccessType.public)
 
             def not_excluded_tpl(member: CppDecl) -> bool:
-                return not options.class_template_options.shall_exclude_type(member.cpp_type)
+                return options.class_template_options.exclusion_reason(member.cpp_type) is None
 
             members_decls = list(filter(not_excluded_tpl, members_decls))
 

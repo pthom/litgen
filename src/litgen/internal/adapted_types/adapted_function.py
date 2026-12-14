@@ -1,5 +1,6 @@
 from __future__ import annotations
 import copy
+from functools import cached_property
 from dataclasses import dataclass
 from typing import cast
 
@@ -20,6 +21,7 @@ from srcmlcpp.scrml_warning_settings import WarningType
 
 from litgen import LitgenOptions, BindLibraryType
 from litgen.internal import cpp_to_python
+from litgen.internal.template_options import _TemplateSpecializationSpec
 from litgen.internal.adapted_types.adapted_decl import AdaptedDecl
 from litgen.internal.adapted_types.adapted_element import AdaptedElement
 from litgen.internal.context.litgen_context import LitgenContext
@@ -285,32 +287,27 @@ class AdaptedFunction(AdaptedElement):
         adapt_function_params.apply_all_adapters(self)
         self.init_add_warning_if_non_published_api()
 
+    @staticmethod
+    def _is_non_api(options: LitgenOptions, function: CppFunctionDecl) -> bool:
+        prefixes = options.srcmlcpp_options.functions_api_prefixes_list()
+        if not prefixes or not hasattr(function, "return_type"):
+            return False
+        return not any(prefix in function.return_type.specifiers for prefix in prefixes)
+
     def init_add_warning_if_non_published_api(self) -> None:
         options = self.lg_context.options
-        has_api_prefixes = len(options.srcmlcpp_options.functions_api_prefixes_list()) > 0
-        include_non_api = not options.fn_exclude_non_api and has_api_prefixes
-
-        if include_non_api:
-            is_private_api = not AdaptedFunction.init_is_function_publishable(
-                options, self.cpp_element(), exclude_even_if_options_fn_exclude_non_api=True
-            )
-            if is_private_api and len(options.fn_non_api_comment) > 0:
-                self._cpp_element = copy.deepcopy(self._cpp_element)
-                if len(self._cpp_element.cpp_element_comments.comment_on_previous_lines) == 0:
-                    self._cpp_element.cpp_element_comments.comment_on_previous_lines = f"{options.fn_non_api_comment}"
-                else:
-                    self._cpp_element.cpp_element_comments.comment_on_previous_lines += (
-                        f"\n{options.fn_non_api_comment}"
-                    )
+        if options.fn_exclude_non_api or not options.fn_non_api_comment:
+            return
+        if self._is_non_api(options, self.cpp_element()):
+            self._cpp_element = copy.deepcopy(self._cpp_element)
+            comments = self._cpp_element.cpp_element_comments
+            if comments.comment_on_previous_lines:
+                comments.comment_on_previous_lines += "\n"
+            comments.comment_on_previous_lines += options.fn_non_api_comment
 
     @staticmethod
-    def init_is_function_publishable(
-        options: LitgenOptions, cpp_function: CppFunctionDecl, exclude_even_if_options_fn_exclude_non_api: bool = False
-    ) -> bool:
-        """
-        This static method is called even before construction. If it returns False,
-        it means that the CppFunctionDecl shall not be ported to python.
-        """
+    def init_is_function_publishable(options: LitgenOptions, cpp_function: CppFunctionDecl) -> bool:
+        """Check the original declaration before adapting it for Python."""
         if cpp_function.is_destructor():
             return False
 
@@ -324,14 +321,20 @@ class AdaptedFunction(AdaptedElement):
             #    (hence, it is not the "real" declaration, and it was already published)
             return False
 
-        # Exclude if one param or the return type of the function is an unhandled template type
-        for param in cpp_function.parameter_list.parameters:
-            if options.class_template_options.shall_exclude_type(param.decl.cpp_type):
+        templates = options.class_template_options
+        for index, param in enumerate(cpp_function.parameter_list.parameters, start=1):
+            decl = param.decl
+            if decl.cpp_type.is_template():
+                name = repr(decl.decl_name) if decl.decl_name else str(index)
+                if templates.shall_exclude_type(
+                    decl.cpp_type, f"{cpp_function.qualified_function_name()} parameter {name}"
+                ):
+                    return False
+        if cpp_function.has_return_type() and cpp_function.return_type.is_template():
+            if templates.shall_exclude_type(
+                cpp_function.return_type, f"{cpp_function.qualified_function_name()} return type"
+            ):
                 return False
-        if cpp_function.has_return_type() and options.class_template_options.shall_exclude_type(
-            cpp_function.return_type
-        ):
-            return False
 
         # Check options.fn_exclude_by_name__regex
         if code_utils.does_match_regex_or_matcher(options.fn_exclude_by_name__regex, cpp_function.function_name):
@@ -353,27 +356,7 @@ class AdaptedFunction(AdaptedElement):
             if target == signature:
                 return False
 
-        def has_one_ok_prefix() -> bool:
-            has_api_prefix = False
-            for api_prefix in options.srcmlcpp_options.functions_api_prefixes_list():
-                if api_prefix in cpp_function.return_type.specifiers:
-                    has_api_prefix = True
-            return has_api_prefix
-
-        if not hasattr(cpp_function, "return_type"):
-            return True
-
-        has_prefix_options = len(options.srcmlcpp_options.functions_api_prefixes_list()) > 0
-
-        flag_really_check_prefix = has_prefix_options
-        include_non_api = not options.fn_exclude_non_api
-        if include_non_api and not exclude_even_if_options_fn_exclude_non_api:
-            flag_really_check_prefix = False
-
-        if flag_really_check_prefix:
-            return has_one_ok_prefix()
-        else:
-            return True
+        return not (options.fn_exclude_non_api and AdaptedFunction._is_non_api(options, cpp_function))
 
     #  ============================================================================================
     #
@@ -1429,26 +1412,29 @@ class AdaptedFunction(AdaptedElement):
         new_adapted_function = AdaptedFunction(self.lg_context, new_cpp_function, self.is_overloaded)
         return new_adapted_function
 
-    def _tpl_split_into_template_instantiations(self) -> list[AdaptedFunction]:
-        assert self._tpl_is_template_non_specialized()
-
-        matching_template_spec = None
-        for template_spec in self.options.fn_template_options.specs:
-            if code_utils.does_match_regex_or_matcher(template_spec.name_regex, self.cpp_element().function_name):
-                matching_template_spec = template_spec
-
-        if matching_template_spec is None:
-            self.cpp_element().emit_warning(
-                f"Ignoring template function {self.cpp_element().function_name}. You might need to set LitgenOptions.fn_template_options",
+    @cached_property
+    def _tpl_matching_spec(self) -> _TemplateSpecializationSpec | None:
+        """Resolve once so stub and binding generation report a skipped function only once."""
+        function = self.cpp_element()
+        spec = self.options.fn_template_options.matching_spec(function.function_name)
+        if spec is None:
+            function.emit_warning(
+                f"Ignoring template function {function.qualified_function_name()}. "
+                "Configure LitgenOptions.fn_template_options.add_specialization() or add_ignore().",
                 WarningType.LitgenTemplateFunctionIgnore,
             )
-            return []
-
-        if not self._tpl_is_one_param_template() and len(matching_template_spec.cpp_types_list) > 0:
-            self.cpp_element().emit_warning(
-                f"Only one parameters template functions are supported ({self.cpp_element().function_name})",
+        elif spec.cpp_types_list and not self._tpl_is_one_param_template():
+            function.emit_warning(
+                f"Skipping {function.qualified_function_name()}. Only single-parameter function templates are supported.",
                 WarningType.LitgenTemplateFunctionMultipleIgnore,
             )
+            return None
+        return spec
+
+    def _tpl_split_into_template_instantiations(self) -> list[AdaptedFunction]:
+        assert self._tpl_is_template_non_specialized()
+        matching_template_spec = self._tpl_matching_spec
+        if matching_template_spec is None:
             return []
 
         new_functions: list[AdaptedFunction] = []

@@ -59,3 +59,6 @@ class WarningType(enum.Enum):
     # Cannot parse the value of this enum element.
     # Hint: maybe add an entry to SrcmlcppOptions.named_number_macros
     LitgenEnumUnparsableValue = enum.auto()
+
+    # A declaration uses an unsupported class template specialization.
+    LitgenTemplateTypeIgnore = enum.auto()

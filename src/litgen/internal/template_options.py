@@ -100,27 +100,16 @@ class _TemplateSpecializationSpec:
             return False
         return self.handles_type_instantiation(template_instantiated_unique_type)
 
-    def shall_exclude_type(self, cpp_type: CppType) -> bool:
-        if not cpp_type.is_template():
-            return False
+    def exclusion_reason(self, cpp_type: CppType) -> str | None:
         cpp_tpl_name = cpp_type.template_name()
-        assert cpp_tpl_name is not None
-        if not self.matches_template_name(cpp_tpl_name):
-            return False
-        template_instantiated_unique_type = cpp_type.template_instantiated_unique_type()
-        if template_instantiated_unique_type is None:
-            cpp_type.emit_warning(
-                f"Excluding template type {cpp_type.str_code()} because its specialization cannot be parsed (more than one specialized type?)"
-            )
-            return True
-        shall_exclude = not self.handles_type_instantiation(
-            template_instantiated_unique_type
-        ) and not self.handles_type_synonym(template_instantiated_unique_type)
-        if shall_exclude:
-            cpp_type.emit_warning(
-                f"Excluding template type {cpp_type.str_code()} because its specialization for `{template_instantiated_unique_type.str_code()}` is not handled"
-            )
-        return shall_exclude
+        if cpp_tpl_name is None or not self.matches_template_name(cpp_tpl_name):
+            return None
+        argument = cpp_type.template_instantiated_unique_type()
+        if argument is None:
+            return "its specialization cannot be parsed as a single type"
+        if self.handles_type_instantiation(argument) or self.handles_type_synonym(argument):
+            return None
+        return f"its specialization for `{argument.str_code()}` is not handled"
 
     def specialized_type_python_name(self, cpp_type: CppType, type_replacements: RegexReplacementList) -> str | None:
         if not self.shall_specialize_type(cpp_type) and not self.shall_synonymize_type(cpp_type):
@@ -160,6 +149,10 @@ class TemplateSpecList:
         spec = _TemplateSpecializationSpec(class_name_regex, [], False, [])
         self.specs.append(spec)
 
+    def matching_spec(self, name: str) -> _TemplateSpecializationSpec | None:
+        """The last matching specification controls which bindings to emit."""
+        return next((spec for spec in reversed(self.specs) if spec.matches_template_name(name)), None)
+
     def shall_specialize_type(self, cpp_type: CppType) -> bool:
         if not cpp_type.is_template():
             return False
@@ -176,13 +169,25 @@ class TemplateSpecList:
                 return True
         return False
 
-    def shall_exclude_type(self, cpp_type: CppType) -> bool:
-        if not cpp_type.is_template():
+    def exclusion_reason(self, cpp_type: CppType) -> str | None:
+        if cpp_type.is_template():
+            for spec in self.specs:
+                reason = spec.exclusion_reason(cpp_type)
+                if reason:
+                    return reason
+        return None
+
+    def shall_exclude_type(self, cpp_type: CppType, declaration: str = "") -> bool:
+        reason = self.exclusion_reason(cpp_type)
+        if reason is None:
             return False
-        for s in self.specs:
-            if s.shall_exclude_type(cpp_type):
-                return True
-        return False
+        context = f"Skipping {declaration}. " if declaration else ""
+        cpp_type.emit_warning(
+            f"{context}Excluding template type {cpp_type.str_code()} because {reason}. "
+            "Check LitgenOptions.class_template_options.",
+            srcmlcpp.WarningType.LitgenTemplateTypeIgnore,
+        )
+        return True
 
 
 class TemplateFunctionsOptions(TemplateSpecList):

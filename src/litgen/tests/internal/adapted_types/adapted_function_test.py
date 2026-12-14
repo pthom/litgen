@@ -904,3 +904,19 @@ def test_callable_matcher_exclude_by_name():
             pass
         """,
     )
+
+
+def test_private_api_comment_does_not_repeat_exclusion_checks() -> None:
+    options = LitgenOptions()
+    options.srcmlcpp_options.functions_api_prefixes = "API"
+    options.fn_exclude_non_api = False
+    checked: list[str] = []
+
+    def exclude(name: str) -> bool:
+        checked.append(name)
+        return False
+
+    options.fn_exclude_by_name__regex = exclude
+    generated = litgen.generate_code(options, "void Internal();")
+    assert options.fn_non_api_comment in generated.stub_code
+    assert checked == ["Internal"]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 import litgen
+import pytest
 
 import srcmlcpp
 from srcmlcpp import CppType, srcmlcpp_main
@@ -341,3 +342,35 @@ def test_class_template_instantiated_once_per_type_in_either_render_order() -> N
                 assert unit.str_stub() == stub
                 assert unit.str_pydef() == pydef
                 assert build.call_count == 2
+
+
+def test_skipped_template_warnings(caplog: pytest.LogCaptureFixture) -> None:
+    options = litgen.LitgenOptions()
+    options.class_template_options.add_specialization("^Box$", ["int"], [])
+    code = """
+    namespace A {
+        void Show(Box<float> arg);
+        Box<char> Get();
+        struct S { Box<double> item; };
+        template<class T> void Run(T x);
+        template<class T> struct Data { T value; };
+    }
+    """
+    generator = litgen.LitgenGenerator(options)
+    generator.process_cpp_code(code, "box.h")
+    generator.stub_code()
+    generator.pydef_code()
+    messages = [record.message for record in caplog.records]
+    for name in ("A::Show", "A::Get", "A::S::item", "A::Run", "A::Data"):
+        matching = [msg for msg in messages if name in msg.splitlines()[0]]
+        assert len(matching) == 1
+        assert "box.h:" in matching[0]
+        assert "template_options" in matching[0]
+    assert "parameter 'arg'" in caplog.text
+    assert "return type" in caplog.text
+    assert "Box<double>" in caplog.text
+
+    caplog.clear()
+    options.srcmlcpp_options.ignored_warnings.append(srcmlcpp.WarningType.LitgenTemplateTypeIgnore)
+    litgen.generate_code(options, "void Show(Box<float> arg);")
+    assert not caplog.records
