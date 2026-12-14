@@ -197,7 +197,7 @@ def _group_consecutive_comments(srcml_code: SrcmlWrapper) -> SrcmlWrapper:
     for child_r in srcml_xml_grouped:
         children_r.append(child_r)
 
-    r = SrcmlWrapper(srcml_code.options, srcml_xml_grouped, srcml_code.filename)
+    r = SrcmlWrapper(srcml_code.options, srcml_xml_grouped, srcml_code.filename, srcml_code.source_code)
     return r
 
 

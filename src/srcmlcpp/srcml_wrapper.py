@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 from codemanip import code_utils
 from codemanip.code_position import CodeContextWithCaret, CodePosition
 
-from srcmlcpp.internal import code_cache, code_to_srcml, srcml_utils
+from srcmlcpp.internal import code_to_srcml, srcml_utils
 from srcmlcpp.srcmlcpp_options import SrcmlcppOptions
 from srcmlcpp.scrml_warning_settings import WarningType
 
@@ -28,16 +28,19 @@ class SrcmlWrapper:
     # debugging help: a string showing the start position of this element in the code
     code_location: str
 
-    def __init__(self, options: SrcmlcppOptions, srcml_xml: ET.Element, filename: str | None) -> None:
+    def __init__(
+        self, options: SrcmlcppOptions, srcml_xml: ET.Element, filename: str | None, source_code: str = ""
+    ) -> None:
         """Create a wrapper from a xml sub node
         :param options:  the options
         :param srcml_xml: the xml node which will be wrapped
-        :param parent: the parent
+        :param source_code: source text shared by all nodes of this parse, for diagnostics
         :param filename: the name of the file from which this node was extracted
         """
 
         self.options = options
         self.srcml_xml = srcml_xml
+        self.source_code = source_code
 
         # param sanity check
         if filename is not None:
@@ -184,7 +187,7 @@ class SrcmlWrapper:
         """Extract the xml sub nodes and wraps them"""
         r = []
         for child_xml in self.srcml_xml:
-            r.append(SrcmlWrapper(self.options, child_xml, self.filename))
+            r.append(SrcmlWrapper(self.options, child_xml, self.filename, self.source_code))
         return r
 
     def wrapped_child_with_tag(self, tag: str) -> SrcmlWrapper | None:
@@ -271,7 +274,7 @@ class SrcmlWrapper:
     def str_code_context_with_caret(self, max_lines: int) -> str:
         context: CodeContextWithCaret
         r = ""
-        full_code = code_cache.get_cached_code(self.filename)
+        full_code = self.source_code
         if len(full_code) > 0:
             full_code_lines = [""] + full_code.split("\n")
 

@@ -24,7 +24,6 @@ from srcmlcpp.cpp_types import (
     CppType,
 )
 from srcmlcpp.internal import (
-    code_cache,
     code_to_srcml,
     srcml_comments,
     cpp_types_parse,
@@ -69,14 +68,14 @@ def code_to_srcml_wrapper(
     if options.fix_brace_init_default_value:
         code = fix_brace_init_default_value.rewrite_brace_init_default_values(code)
 
-    code_cache.store_cached_code(filename, code)
+    source_code = code
 
     if options.preserve_empty_lines:
         code = srcml_comments.mark_empty_lines(code)
 
     xml = code_to_srcml.code_to_srcml(code, dump_positions=options.flag_srcml_dump_positions, encoding=options.encoding)
 
-    r = SrcmlWrapper(options, xml, filename)
+    r = SrcmlWrapper(options, xml, filename, source_code)
     return r
 
 

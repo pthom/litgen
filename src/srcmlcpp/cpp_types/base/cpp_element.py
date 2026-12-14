@@ -32,7 +32,7 @@ class CppElement(SrcmlWrapper):
     _cached_cpp_scope_include_self: CppScope
 
     def __init__(self, element: SrcmlWrapper) -> None:
-        super().__init__(element.options, element.srcml_xml, element.filename)
+        super().__init__(element.options, element.srcml_xml, element.filename, element.source_code)
         # self.parent is intentionally not filled!
 
     def __deepcopy__(self, memo=None):

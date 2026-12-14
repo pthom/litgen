@@ -8,6 +8,15 @@ from srcmlcpp.srcmlcpp_options import SrcmlcppOptions
 from srcmlcpp.srcmlcpp_main import code_to_srcml_wrapper
 
 
+def test_source_context_survives_another_parse() -> None:
+    options = SrcmlcppOptions()
+    for filename in (None, "same.h"):
+        unit = srcmlcpp.srcmlcpp_main.code_to_cpp_unit(options, "void RealFunction();", filename)
+        function = unit.all_functions()[0]
+        srcmlcpp.srcmlcpp_main.code_to_cpp_unit(options, "void Unrelated();", filename)
+        assert function.str_code_context_with_caret(3).strip() == "void RealFunction();\n^"
+
+
 def test_srcml_cpp():
     options = SrcmlcppOptions()
     code = code_utils.unindent_code(
