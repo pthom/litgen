@@ -92,3 +92,19 @@ def test_srcml_escape_and_newlines() -> None:
     assert code_to_srcml.srcml_to_code(element) == "a\tb"
     element = ET.fromstring("<name>a&#13;b</name>")
     assert code_to_srcml.srcml_to_code(element) == "a\nb"
+
+
+def test_control_characters_rejected_before_native_parse() -> None:
+    from unittest.mock import patch
+    import pytest
+    import srcmlcpp
+
+    with patch.object(code_to_srcml._SRCML_CALLER, "_make_xml_str_by_module") as native:
+        for char in ("\x00", "\x01", "\x0b", "\x0c", "\x1f"):
+            with pytest.raises(srcmlcpp.SrcmlcppException) as error:
+                srcmlcpp.code_to_cpp_unit(srcmlcpp.SrcmlcppOptions(), f"int x;\n// {char}", filename="bad.h")
+            assert "bad.h:2:4" in str(error.value)
+            assert f"U+{ord(char):04X}" in str(error.value)
+        native.assert_not_called()
+
+    assert_code_unmodified_by_srcml('const char* s = "\\x01";\t// escaped\n')

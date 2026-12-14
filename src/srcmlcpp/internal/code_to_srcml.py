@@ -5,6 +5,7 @@ Calls the external program srcml (https://www.srcml.org/)
 from __future__ import annotations
 
 import sys
+import re
 
 # mypy: warn_unused_ignores=False
 from typing import Optional
@@ -15,6 +16,8 @@ import subprocess
 import tempfile
 import time
 from xml.etree import ElementTree as ET
+
+from srcmlcpp.srcmlcpp_exception import SrcmlcppException
 
 # srcML can be used either via the python module srcml_caller or via the executable srcml
 try:
@@ -228,7 +231,19 @@ class _SrcmlCaller:
 _SRCML_CALLER = _SrcmlCaller()
 
 
-def code_to_srcml(code: str, dump_positions: bool = True, encoding: str = "utf-8") -> ET.Element:
+def code_to_srcml(
+    code: str, dump_positions: bool = True, encoding: str = "utf-8", filename: str | None = None
+) -> ET.Element:
+    # srcML can crash in extract_src when it emits escape nodes for XML-forbidden controls.
+    control = re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", code)
+    if control:
+        index = control.start()
+        line = code.count("\n", 0, index) + 1
+        column = index - code.rfind("\n", 0, index)
+        raise SrcmlcppException(
+            f"{filename or '<string>'}:{line}:{column}: srcML cannot parse raw control character "
+            f"U+{ord(control.group()):04X}. Remove it or use a C++ escape sequence."
+        )
     return _SRCML_CALLER.code_to_srcml(encoding, code, dump_positions)
 
 

@@ -73,7 +73,9 @@ def code_to_srcml_wrapper(
     if options.preserve_empty_lines:
         code = srcml_comments.mark_empty_lines(code)
 
-    xml = code_to_srcml.code_to_srcml(code, dump_positions=options.flag_srcml_dump_positions, encoding=options.encoding)
+    xml = code_to_srcml.code_to_srcml(
+        code, dump_positions=options.flag_srcml_dump_positions, encoding=options.encoding, filename=filename
+    )
 
     r = SrcmlWrapper(options, xml, filename, source_code)
     return r
