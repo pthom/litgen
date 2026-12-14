@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 from typing import cast
 
 import munch  # type: ignore
@@ -380,6 +381,10 @@ class AdaptedClass(AdaptedElement):
 
         self._register_inner_python_names()
 
+    @cached_property
+    def _named_constructor(self) -> PythonNamedConstructorHelper:
+        return PythonNamedConstructorHelper(self)
+
     def _group_overloaded_methods(self) -> None:
         from litgen.internal.adapted_types.adapted_block import group_overloaded_functions
 
@@ -585,8 +590,7 @@ class AdaptedClass(AdaptedElement):
             not self.cpp_element().has_user_defined_constructor()
             and not self.cpp_element().has_deleted_default_constructor()
         ):
-            ctor_helper = PythonNamedConstructorHelper(self)
-            ctor_code = ctor_helper.stub_code()
+            ctor_code = self._named_constructor.stub_code()
             body_lines += ctor_code.split("\n")
 
         if len(self.adapted_protected_methods) > 0:
@@ -787,8 +791,7 @@ class AdaptedClass(AdaptedElement):
             if self.cpp_element().has_deleted_default_constructor():
                 return f"{_i_}// (default constructor explicitly deleted)\n"
             elif not self.cpp_element().has_user_defined_constructor():
-                python_named_ctor_helper = PythonNamedConstructorHelper(self)
-                return python_named_ctor_helper.pydef_code()
+                return self._named_constructor.pydef_code()
             else:
                 return ""
 
@@ -1415,25 +1418,26 @@ class PythonNamedConstructorHelper:
 
         return make_cpp_constructor()
 
+    @cached_property
+    def _adapted_constructor(self) -> AdaptedFunction | None:
+        if not self.flag_generate_named_ctor_params():
+            return None
+        ctor_decl = self.named_constructor_decl()
+        if not ctor_decl.parameter_list.parameters and self.cpp_class.has_user_defined_default_constructor_zero_param():
+            return None
+        return AdaptedFunction(self.adapted_class.lg_context, ctor_decl, False)
+
     def pydef_code(self) -> str:
         _i_ = self.adapted_class.options._indent_cpp_spaces()
         if self.flag_generate_void_constructor():
             py = "py" if self.options.bind_library == BindLibraryType.pybind11 else "nb"
             return f"{_i_}.def({py}::init<>()) // implicit default constructor\n"
-        if not self.flag_generate_named_ctor_params():
-            return ""
-        ctor_decl = self.named_constructor_decl()
-
-        if (
-            len(ctor_decl.parameter_list.parameters) == 0
-            and self.cpp_class.has_user_defined_default_constructor_zero_param()
-        ):
+        adapted_ctor = self._adapted_constructor
+        if adapted_ctor is None:
             return ""
 
         lg_context = self.adapted_class.lg_context
-        adapted_ctor = AdaptedFunction(lg_context, ctor_decl, False)
-        # We modify ctor_decl, because adapt_mutable_param_with_default_value may change it
-        # (we keep a backup of the original, to be able to compare)
+        ctor_decl = adapted_ctor.cpp_element()
         ctor_decl_adapted = adapted_ctor.cpp_adapted_function
 
         if len(ctor_decl.parameter_list.parameters) == 0:
@@ -1528,19 +1532,10 @@ class PythonNamedConstructorHelper:
                 flag_strip_empty_lines=True,
             )
             return r
-        if not self.flag_generate_named_ctor_params():
+        adapted_function = self._adapted_constructor
+        if adapted_function is None:
             return ""
-        ctor_decl = self.named_constructor_decl()
-        if (
-            len(ctor_decl.parameter_list.parameters) == 0
-            and self.cpp_class.has_user_defined_default_constructor_zero_param()
-        ):
-            return ""
-
-        adapted_function = AdaptedFunction(self.adapted_class.lg_context, ctor_decl, False)
-
-        r = "\n".join(adapted_function.stub_lines())
-        return r
+        return "\n".join(adapted_function.stub_lines())
 
     def __repr__(self):
         return f"PythonNamedConstructorHelper({self.adapted_class})"

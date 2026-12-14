@@ -6,6 +6,20 @@ from codemanip import code_utils
 import litgen
 
 
+def test_synthesized_constructor_shared_by_both_outputs() -> None:
+    from unittest.mock import patch
+    import srcmlcpp
+
+    for backend in litgen.BindLibraryType:
+        options = litgen.LitgenOptions()
+        options.bind_library = backend
+        unit = litgen.code_to_adapted_unit(options, "struct Point { int x; int y; };")
+        with patch.object(srcmlcpp, "code_to_cpp_unit", wraps=srcmlcpp.code_to_cpp_unit) as parse:
+            assert "def __init__(" in unit.str_stub()
+            assert "r_ctor_->x" in unit.str_pydef()
+            assert parse.call_count == 1
+
+
 def test_scoping_no_root_namespace():
     """
     In this example, the pydef code should use fully qualified types,
