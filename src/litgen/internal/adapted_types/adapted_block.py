@@ -1,6 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Any, Union, cast
+from typing import Any, cast
 
 from codemanip import code_utils
 from codemanip.parse_progress_bar import global_progress_bars
@@ -88,26 +88,16 @@ def group_overloaded_functions(elements: list[Any]) -> list[Any]:
 
 @dataclass
 class AdaptedBlock(AdaptedElement):
-    adapted_elements: list[
-        Union[
-            AdaptedEmptyLine,
-            # AdaptedDecl,        # Variable declarations are not published in the bindings
-            AdaptedComment,
-            AdaptedClass,
-            AdaptedFunction,
-            AdaptedEnum,
-            AdaptedDefine,
-            AdaptedConditionMacro,
-            # AdaptedNamespace,  # There is actually a circular dependency here (with no important consequences)
-            # A Block can contain a namespace, and a namespace contains a block
-        ]
-    ]
+    adapted_elements: list[AdaptedElement]
+    # Stubs combine reopened namespaces and adjacent overloads without reordering C++ registrations.
+    stub_elements: list[AdaptedElement]
 
     def __init__(self, lg_context: LitgenContext, block: CppBlock) -> None:
         super().__init__(lg_context, block)
         self.adapted_elements = []
         self._fill_adapted_elements()
         self._group_overloaded_functions()
+        self.stub_elements = self.adapted_elements
 
     # override
     def cpp_element(self) -> CppBlock:
@@ -154,7 +144,7 @@ class AdaptedBlock(AdaptedElement):
                     )
                     has_block = hasattr(child, "_block")
                     if has_block and not is_excluded_by_name and not is_anonymous_namespace:
-                        self.adapted_elements.append(AdaptedNamespace(self.lg_context, child))  # type: ignore
+                        self.adapted_elements.append(AdaptedNamespace(self.lg_context, child))
                 elif isinstance(child, CppDeclStatement):
                     # We should filter by Unit or Namespace, But we don't have the info at the time being.
                     # # isinstance(self, (AdaptedUnit, AdaptedNamespace)):
@@ -165,12 +155,12 @@ class AdaptedBlock(AdaptedElement):
                                 self.options.globals_vars_include_by_name__regex, cpp_decl.decl_name
                             )
                             if is_included:
-                                self.adapted_elements.append(AdaptedGlobalDecl(self.lg_context, cpp_decl))  # type: ignore
+                                self.adapted_elements.append(AdaptedGlobalDecl(self.lg_context, cpp_decl))
             except SrcmlcppException as e:
                 child.emit_warning(str(e), WarningType.LitgenBlockElementException)
 
     def _group_overloaded_functions(self) -> None:
-        self.adapted_elements = group_overloaded_functions(self.adapted_elements)  # type: ignore
+        self.adapted_elements = group_overloaded_functions(self.adapted_elements)
 
     # override
     def stub_lines(self) -> list[str]:
@@ -180,7 +170,7 @@ class AdaptedBlock(AdaptedElement):
         line_spacer = LineSpacerCpp()
 
         lines = []
-        for adapted_element, element_lines in dedup_stub_lines(self.adapted_elements):
+        for adapted_element, element_lines in dedup_stub_lines(self.stub_elements):
             current_line = adapted_element.cpp_element().start().line
             global_progress_bars().set_current_line(_PROGRESS_BAR_TITLE_STUB, current_line)
 

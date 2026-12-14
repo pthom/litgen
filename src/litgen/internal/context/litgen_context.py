@@ -1,4 +1,6 @@
 from __future__ import annotations
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -95,6 +97,16 @@ class LitgenContext:
     @property
     def virtual_methods_glue_code(self) -> str:
         return "".join(self.virtual_glue_by_class.values())
+
+    @contextmanager
+    def use_options(self, options: LitgenOptions) -> Iterator[None]:
+        """Use a declaration's header settings while rendering it in a shared module."""
+        previous = self.options
+        self.options = options
+        try:
+            yield
+        finally:
+            self.options = previous
 
     def register_python_name(self, cpp_name: str, python_name: str) -> None:
         if self.python_names.get(cpp_name, python_name) == python_name:

@@ -1467,6 +1467,14 @@ void py_init_module_lg_mylib(nb::module_& m)
             MathFunctions::vectorizable_sum, nb::arg("x"), nb::arg("y"));
     } // </namespace MathFunctions>
 
+    { // <namespace Reopened>
+        nb::module_ pyNsReopened = m.def_submodule("reopened", "Overloads may be declared in separate blocks of the same namespace.");
+        pyNsReopened.def("twice",
+            nb::overload_cast<int>(Reopened::Twice), nb::arg("x"));
+        pyNsReopened.def("twice",
+            nb::overload_cast<double>(Reopened::Twice), nb::arg("x"));
+    } // </namespace Reopened>
+
     { // <namespace Animals>
         nb::module_ pyNsAnimals = m.def_submodule("animals", "");
         auto pyNsAnimals_ClassAnimal =

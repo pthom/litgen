@@ -12,6 +12,7 @@ from srcmlcpp.internal.code_to_srcml import _SRCML_CALLER
 from litgen import LitgenOptions, BindLibraryType
 from litgen.code_to_adapted_unit import code_to_adapted_unit_in_context
 from litgen.internal import boxed_python_type, cpp_to_python
+from litgen.internal.adapted_types.adapted_unit import AdaptedUnit, resolve_overloads
 from litgen.internal.comments_python_names import python_names_in_backticks
 from litgen.internal.context.litgen_context import LitgenContext
 
@@ -66,13 +67,21 @@ class _GeneratedCode:
 
 
 class LitgenGenerator:
+    """Collect headers for one module and render them together when output is requested.
+
+    For different settings per header, assign a separate LitgenOptions to generator.lg_context.options
+    before processing that header. The adapted declarations retain their options until rendering.
+    """
+
     lg_context: LitgenContext
+    _units: list[AdaptedUnit]
     _generated_codes: list[_GeneratedCode]
     omit_boxed_types: bool
 
     def __init__(self, options: LitgenOptions, omit_boxed_types: bool = False) -> None:
         self.lg_context = LitgenContext(options)
         self.omit_boxed_types = omit_boxed_types
+        self._units = []
         self._generated_codes = []
 
     def process_cpp_file(self, filename: str) -> None:
@@ -131,17 +140,19 @@ class LitgenGenerator:
         return self.lg_context.options
 
     def has_boxed_types(self) -> bool:
+        self._render_units()
         return len(self.lg_context.encountered_cpp_boxed_types) > 0
 
     def has_glue_code(self) -> bool:
         r = (
             (self.has_boxed_types() and not self.omit_boxed_types)
-            or len(self.lg_context.virtual_methods_glue_code) > 0
-            or len(self.lg_context.protected_methods_glue_code) > 0
+            or bool(self.lg_context.virtual_glue_by_class)
+            or bool(self.lg_context.protected_glue_by_class)
         )
         return r
 
     def glue_code(self) -> CppCode:
+        self._render_units()
         r = ""
         if not self.omit_boxed_types:
             r += self._boxed_types_cpp_code()
@@ -192,15 +203,25 @@ class LitgenGenerator:
         return r
 
     def process_cpp_code(self, code: str, filename: str) -> None:
-        if len(filename) > 0:
-            adapted_unit = code_to_adapted_unit_in_context(self.lg_context, code, filename)
-        else:
-            adapted_unit = code_to_adapted_unit_in_context(self.lg_context, code)
-        stub_code = adapted_unit.str_stub()
-        pydef_code = adapted_unit.str_pydef()
-        self.lg_context.clear_namespaces_code_tree()
-        generated_code = _GeneratedCode(source_filename=filename, stub_code=stub_code, pydef_code=pydef_code)
-        self._generated_codes.append(generated_code)
+        unit = code_to_adapted_unit_in_context(self.lg_context, code, filename or None)
+        self._units.append(unit)
+        self._generated_codes.clear()
+
+    def _render_units(self) -> None:
+        # A later header can introduce an overload of a function in an earlier one.
+        if self._generated_codes or not self._units:
+            return
+        if len(self._units) > 1:
+            resolve_overloads(self._units)
+        context = self.lg_context
+        generated = []
+        for unit in self._units:
+            with context.use_options(unit.options):
+                stub = unit.str_stub()
+                pydef = unit.str_pydef()
+                generated.append(_GeneratedCode(unit.cpp_element().filename or "", pydef_code=pydef, stub_code=stub))
+        context.clear_namespaces_code_tree()
+        self._generated_codes = generated
 
     def _boxed_types_generated_code(self) -> _GeneratedCode | None:
         if self.omit_boxed_types:
@@ -222,6 +243,7 @@ class LitgenGenerator:
         return generated_code
 
     def _generated_codes_with_boxed_types(self) -> list[_GeneratedCode]:
+        self._render_units()
         boxed_types_generated_code = self._boxed_types_generated_code()
         if boxed_types_generated_code is None:
             return self._generated_codes

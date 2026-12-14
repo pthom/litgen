@@ -1131,6 +1131,22 @@ class math_functions:  # Proxy class that introduces typings for the *submodule*
 
 # </submodule math_functions>
 
+# <submodule reopened>
+class reopened:  # Proxy class that introduces typings for the *submodule* reopened
+    pass  # (This corresponds to a C++ namespace. All methods are static!)
+    """ Overloads may be declared in separate blocks of the same namespace."""
+    @staticmethod
+    @overload
+    def twice(x: int) -> int:
+        pass
+
+    @staticmethod
+    @overload
+    def twice(x: float) -> float:
+        pass
+
+# </submodule reopened>
+
 # <submodule animals>
 class animals:  # Proxy class that introduces typings for the *submodule* animals
     pass  # (This corresponds to a C++ namespace. All methods are static!)

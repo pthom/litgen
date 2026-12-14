@@ -26,7 +26,8 @@ def dedup_stub_lines(elements: Sequence[AdaptedElement]) -> list[tuple[AdaptedEl
     survivors: list[AdaptedElement] = []
     for elem in elements:
         if isinstance(elem, AdaptedFunction) and elem.is_overloaded:
-            sig = elem.stub_python_signature()
+            with elem.lg_context.use_options(elem.options):
+                sig = elem.stub_python_signature()
             if sig in emitted_signatures:
                 continue
             emitted_signatures.add(sig)
@@ -37,7 +38,9 @@ def dedup_stub_lines(elements: Sequence[AdaptedElement]) -> list[tuple[AdaptedEl
     generated: list[tuple[AdaptedElement, list[str]]] = []
     overload_counts: dict[str, int] = {}
     for elem in survivors:
-        element_lines = elem.stub_lines()
+        # A namespace or overload group may contain declarations from several headers.
+        with elem.lg_context.use_options(elem.options):
+            element_lines = elem.stub_lines()
         generated.append((elem, element_lines))
 
         has_content = any(line.strip() for line in element_lines)

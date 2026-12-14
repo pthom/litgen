@@ -39,6 +39,65 @@ def test_synthesized_constructor_shared_by_both_outputs() -> None:
             assert parse.call_count == 1
 
 
+def test_overloads_across_blocks_and_headers() -> None:
+    first = "namespace A { void F(int x); void Other(); }"
+    second = "namespace A { void F(double x); }"
+    for backend in litgen.BindLibraryType:
+        options = litgen.LitgenOptions()
+        options.bind_library = backend
+        for headers in ([first + second], [first, second]):
+            generator = litgen.LitgenGenerator(options)
+            for i, header in enumerate(headers):
+                generator.process_cpp_code(header, f"{i}.h")
+            stub, pydef = generator.stub_code(), generator.pydef_code()
+            assert pydef.count("::overload_cast<") == 2
+            assert stub.count("class a:") == 1
+            assert stub.count("@overload") == 2
+            assert stub.index("def f(x: int)") < stub.index("def f(x: float)") < stub.index("def other(")
+
+
+def test_overload_excluded_from_stub_still_needs_cast() -> None:
+    options = litgen.LitgenOptions()
+    options.fn_exclude_by_name_and_signature = {"F": "double"}
+    generator = litgen.LitgenGenerator(options)
+    generator.process_cpp_code("void F(int x);", "first.h")
+    assert "overload_cast" not in generator.pydef_code()
+    generator.process_cpp_code("void F(double x);", "second.h")
+    assert "py::overload_cast<int>(F)" in generator.pydef_code()
+    assert generator.stub_code().count("def f(") == 1
+    assert "@overload" not in generator.stub_code()
+
+
+def test_header_options_and_nested_namespaces() -> None:
+    options = litgen.LitgenOptions()
+    options.namespaces_root = ["Root"]
+    generator = litgen.LitgenGenerator(options)
+    generator.process_cpp_code("namespace Root { namespace A { void F(int x); } }", "first.h")
+    other = litgen.LitgenOptions()
+    other.namespaces_root = ["Root"]
+    other.type_replacements.add_first_replacement(r"\bScalar\b", "float")
+    generator.lg_context.options = other
+    generator.process_cpp_code(
+        "namespace Root { namespace A { void F(Scalar x); void Other(); } namespace B { void F(int x); } }",
+        "second.h",
+    )
+    stub = generator.stub_code()
+    assert stub.count("class a:") == stub.count("class b:") == 1
+    assert "def f(x: float)" in stub
+    assert stub.count("@overload") == 2
+    assert generator.pydef_code().count("::overload_cast<") == 2
+    assert generator.options() is other
+
+
+def test_split_overloads_with_same_python_signature() -> None:
+    generator = litgen.LitgenGenerator(litgen.LitgenOptions())
+    generator.process_cpp_code("void F(int x);", "first.h")
+    generator.process_cpp_code("void F(unsigned int x);", "second.h")
+    assert generator.pydef_code().count("::overload_cast<") == 2
+    assert generator.stub_code().count("def f(") == 1
+    assert "@overload" not in generator.stub_code()
+
+
 def test_scoping_no_root_namespace():
     """
     In this example, the pydef code should use fully qualified types,
