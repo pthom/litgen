@@ -235,7 +235,8 @@ class _SrcmlPreprocessorState:
 
 
 def filter_preprocessor_regions(unit: ET.Element, header_acceptable__regex: RegexOrMatcher) -> ET.Element:
-    filtered_unit = copy.deepcopy(unit)
+    # Filtering only removes direct children. Keep the retained XML nodes shared with the source.
+    filtered_unit = copy.copy(unit)
     processor = _SrcmlPreprocessorState(header_acceptable__regex)
     children_to_remove = []
 

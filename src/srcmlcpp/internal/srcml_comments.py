@@ -132,14 +132,13 @@ def _group_consecutive_comments(srcml_code: SrcmlWrapper) -> SrcmlWrapper:
         def add_child(child=child) -> None:  # type: ignore
             nonlocal previous_child, previous_previous_child
 
-            # In this low level case, we need to manually clone child.srcml_xml,
-            # since SrcmlWrapper.__deepcopy__() forces a shallow copy of srcml_xml
-            child_copy = copy.copy(child)
-            child_copy.srcml_xml = copy.deepcopy(child.srcml_xml)
+            # Only comments change during grouping and token removal. Each child has a fresh wrapper.
+            if child.tag() == "comment":
+                child.srcml_xml = copy.deepcopy(child.srcml_xml)
 
-            srcml_xml_grouped.append(child_copy.srcml_xml)
+            srcml_xml_grouped.append(child.srcml_xml)
             previous_previous_child = previous_child
-            previous_child = child_copy
+            previous_child = child
 
         def concat_comment(child=child) -> None:  # type: ignore
             child_text = child.text()

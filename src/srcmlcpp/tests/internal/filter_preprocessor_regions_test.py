@@ -162,3 +162,12 @@ def test_extract_macro_name_from_if_expr():
         directive = list(code_to_srcml.code_to_srcml(code))[0]
         got = filter_preprocessor_regions._extract_macro_name_from_if_expr(directive)
         assert got == expected, f"{code!r}: got {got!r}, expected {expected!r}"
+
+
+def test_filter_keeps_source_children_and_shares_retained_declarations() -> None:
+    code = "void Keep();\n#ifdef OMIT\nvoid Skip();\n#endif\n"
+    original = code_to_srcml.code_to_srcml(code)
+    filtered = filter_preprocessor_regions.filter_preprocessor_regions(original, "")
+    assert code_to_srcml.srcml_to_code(original) == code
+    assert code_to_srcml.srcml_to_code(filtered).strip() == "void Keep();"
+    assert filtered[0] is original[0]

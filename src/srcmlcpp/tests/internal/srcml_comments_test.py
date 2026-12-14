@@ -173,3 +173,15 @@ def test_simple_comment():
     assert len(children_and_comments) == 3  # Empty line, function_decl + comment, empty line
     assert children_and_comments[1].cpp_element_comments.comment_on_previous_lines == " A simple comment"
     assert not children_and_comments[1].cpp_element_comments.is_c_style_comment
+
+
+def test_grouping_isolates_comment_edits_and_reuses_declarations() -> None:
+    code = "// First\n// Second\nvoid Run();"
+    source = srcmlcpp.code_to_srcml_wrapper(SrcmlcppOptions(), code)
+    before = srcml_utils.srcml_to_str(source.srcml_xml)
+    grouped = srcml_comments._group_consecutive_comments(source)
+    assert len(grouped.srcml_xml) == 2
+    assert grouped.srcml_xml[0] is not source.srcml_xml[0]
+    assert grouped.srcml_xml[1] is source.srcml_xml[2]
+    srcml_comments.get_children_with_comments(source)
+    assert srcml_utils.srcml_to_str(source.srcml_xml) == before

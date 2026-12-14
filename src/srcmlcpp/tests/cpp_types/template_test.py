@@ -144,3 +144,29 @@ def test_specialize_class():
         };
     """,
     )
+
+
+def test_method_xml_belongs_to_one_template_tree() -> None:
+    _check_method_xml_isolation(filter_regions=False)
+
+
+def test_filtered_method_xml_belongs_to_one_template_tree() -> None:
+    _check_method_xml_isolation(filter_regions=True)
+
+
+def _check_method_xml_isolation(filter_regions: bool) -> None:
+    options = srcmlcpp.SrcmlcppOptions()
+    options.header_filter_preprocessor_regions = filter_regions
+    code = "template<class T> struct Box { T get(T x); int size(); };"
+    box = srcmlcpp.srcmlcpp_main.code_first_struct(options, code)
+    int_box = box.with_specialized_template(CppTemplateSpecialization.from_type_str("int"))
+    float_box = box.with_specialized_template(CppTemplateSpecialization.from_type_str("float"))
+    assert int_box is not None and float_box is not None
+
+    box.get_methods()[1].change_name_child_text("renamed")
+    assert "renamed()" in box.str_code_verbatim()
+    assert "size()" in int_box.str_code_verbatim()
+    int_box.get_methods()[1].change_name_child_text("count")
+    assert "count()" in int_box.str_code_verbatim()
+    assert "renamed()" in box.str_code_verbatim()
+    assert float_box.get_methods()[1].extract_name_from_xml() == "size"
