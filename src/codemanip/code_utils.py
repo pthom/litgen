@@ -2,8 +2,11 @@ from __future__ import annotations
 import difflib
 import itertools
 import logging
+import os
 import pathlib
 import re
+import shutil
+import tempfile
 import traceback
 from typing import Any, Optional, TypeVar, Callable
 from collections.abc import Iterable, Iterator
@@ -274,10 +277,24 @@ def escape_new_lines(code: str) -> str:
 
 
 def write_text_file(filename: str, content: str) -> None:
-    old_content = read_text_file(filename)
-    if content != old_content:
-        with open(filename, "w", newline="") as f:
-            f.write(content)
+    """Atomically replace a changed file, preserving its permission bits and following symlinks."""
+    target = pathlib.Path(filename).resolve(strict=True)
+    if content == read_text_file(str(target)):
+        return
+    # On Unix, write access to the directory alone can allow replacing a read-only file.
+    if not os.access(target, os.W_OK):
+        raise PermissionError(f"Cannot write to {target}")
+
+    # Keep the temporary file on the same filesystem and close it before replacing on Windows.
+    temporary = tempfile.NamedTemporaryFile(mode="w", newline="", dir=target.parent, delete=False)
+    try:
+        with temporary:
+            temporary.write(content)
+        shutil.copymode(target, temporary.name)
+        os.replace(temporary.name, target)
+    except BaseException:
+        pathlib.Path(temporary.name).unlink(missing_ok=True)
+        raise
 
 
 def unindent_code(code: str, flag_strip_empty_lines: bool = False) -> str:

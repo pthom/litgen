@@ -1,11 +1,67 @@
 from __future__ import annotations
 import os
 import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
 
 from codemanip import code_utils
 
 _THIS_DIR = os.path.dirname(__file__)
 sys.path.append(_THIS_DIR + "/../..")
+
+
+def test_write_text_file_preserves_mode_and_skips_unchanged_files(tmp_path: Path) -> None:
+    target = tmp_path / "module.cpp"
+    target.write_bytes(b"old")
+    target.chmod(0o754)
+    mode = target.stat().st_mode
+    code_utils.write_text_file(str(target), "new\r\n")
+    assert target.read_bytes() == b"new\r\n"
+    assert target.stat().st_mode == mode
+    os.utime(target, (1000, 1000))
+    code_utils.write_text_file(str(target), "new\r\n")
+    assert target.stat().st_mtime == 1000
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_write_text_file_respects_read_only_files(tmp_path: Path) -> None:
+    target = tmp_path / "module.cpp"
+    target.write_text("original")
+    target.chmod(0o444)
+    if os.access(target, os.W_OK):
+        pytest.skip("This user can write to read-only files")
+    code_utils.write_text_file(str(target), "original")
+    with pytest.raises(PermissionError):
+        code_utils.write_text_file(str(target), "new")
+    assert target.read_text() == "original"
+
+
+def test_write_text_file_follows_symlinks(tmp_path: Path) -> None:
+    if os.name == "nt":
+        pytest.skip("Creating symlinks may require elevated privileges on Windows")
+    target = tmp_path / "module.cpp"
+    target.write_text("old")
+    link = tmp_path / "link.cpp"
+    link.symlink_to(target.name)
+    code_utils.write_text_file(str(link), "new")
+    assert link.is_symlink()
+    assert target.read_text() == "new"
+
+
+def test_write_text_file_failure_keeps_original(tmp_path: Path) -> None:
+    target = tmp_path / "module.cpp"
+    target.write_bytes(b"handwritten code\r\n")
+    with pytest.raises(UnicodeEncodeError):
+        code_utils.write_text_file(str(target), "invalid surrogate \ud800")
+    assert target.read_bytes() == b"handwritten code\r\n"
+    assert list(tmp_path.iterdir()) == [target]
+
+    with patch("os.replace", side_effect=KeyboardInterrupt), pytest.raises(KeyboardInterrupt):
+        code_utils.write_text_file(str(target), "new")
+    assert target.read_bytes() == b"handwritten code\r\n"
+    assert list(tmp_path.iterdir()) == [target]
 
 
 def test_line_python_comment_position():
@@ -228,8 +284,6 @@ def test_find_word_after_token():
 
 
 def test_append_regex():
-    import pytest
-
     assert code_utils.append_regex("", r"^Foo$") == r"^Foo$"
     assert code_utils.append_regex(r"^A$", r"^B$", r"^C$") == r"^A$|^B$|^C$"
     # leading / trailing pipes and empty parts are ignored (a trailing "|" would match everything)
