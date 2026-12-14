@@ -68,9 +68,9 @@ class LitgenContext:
     enum_value_names: set[str]
 
     # cf https://pybind11.readthedocs.io/en/stable/advanced/classes.html#binding-protected-member-functions
-    protected_methods_glue_code: str = ""
+    protected_glue_by_class: dict[str, str]
     # cf https://pybind11.readthedocs.io/en/stable/advanced/classes.html#overriding-virtual-functions-in-python
-    virtual_methods_glue_code: str = ""
+    virtual_glue_by_class: dict[str, str]
 
     current_parsed_filename: str = ""
 
@@ -78,6 +78,8 @@ class LitgenContext:
         self.options = options
         self.encountered_cpp_boxed_types = set()
         self.encountered_cpp_enums = []
+        self.protected_glue_by_class = {}
+        self.virtual_glue_by_class = {}
         self.emitted_main_module_bindings = set()
         self.namespaces_stub = NamespacesCodeTree(self.options, PydefOrStub.Stub)
         self.namespaces_pydef = NamespacesCodeTree(self.options, PydefOrStub.Pydef)
@@ -85,6 +87,14 @@ class LitgenContext:
         self.scope_members = {}
         self.python_names = {}
         self.enum_value_names = set()
+
+    @property
+    def protected_methods_glue_code(self) -> str:
+        return "".join(self.protected_glue_by_class.values())
+
+    @property
+    def virtual_methods_glue_code(self) -> str:
+        return "".join(self.virtual_glue_by_class.values())
 
     def register_python_name(self, cpp_name: str, python_name: str) -> None:
         if self.python_names.get(cpp_name, python_name) == python_name:

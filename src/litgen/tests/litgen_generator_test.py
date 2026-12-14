@@ -6,6 +6,25 @@ from codemanip import code_utils
 import litgen
 
 
+def test_repeated_namespace_rendering() -> None:
+    options = litgen.LitgenOptions()
+    options.class_expose_protected_methods__regex = "^Base$"
+    options.class_override_virtual_methods_in_python__regex = "^Base$"
+    options.custom_bindings.add_custom_bindings_to_main_module(
+        "def extra() -> int: ...", 'LG_MODULE.def("extra", Extra);'
+    )
+    unit = litgen.code_to_adapted_unit(
+        options, "namespace A { void First(); class Base { protected: virtual void Run(); }; }"
+    )
+    stub, pydef = unit.str_stub(), unit.str_pydef()
+    assert stub.count("def first(") == stub.count("def extra(") == 1
+    assert pydef.count('"first"') == pydef.count('"extra"') == 1
+    assert unit.str_stub() == stub
+    assert unit.str_pydef() == pydef
+    assert unit.lg_context.protected_methods_glue_code.count("class Base_publicist") == 1
+    assert unit.lg_context.virtual_methods_glue_code.count("class Base_trampoline") == 1
+
+
 def test_synthesized_constructor_shared_by_both_outputs() -> None:
     from unittest.mock import patch
     import srcmlcpp

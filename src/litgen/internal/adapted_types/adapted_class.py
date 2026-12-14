@@ -1130,7 +1130,8 @@ class AdaptedClass(AdaptedElement):
         glue_code += [ns_outro]
 
         glue_code_str = "\n" + "\n".join(glue_code) + "\n"
-        self.lg_context.virtual_methods_glue_code += glue_code_str
+        class_name = self.cpp_element().qualified_class_name_with_specialization()
+        self.lg_context.virtual_glue_by_class[class_name] = glue_code_str
 
     def _virt_shall_override(self) -> bool:
         active = code_utils.does_match_regex_or_matcher(
@@ -1214,7 +1215,8 @@ class AdaptedClass(AdaptedElement):
         glue_code += [ns_outro]
 
         glue_code_str = "\n" + "\n".join(glue_code) + "\n"
-        self.lg_context.protected_methods_glue_code += glue_code_str
+        class_name = self.cpp_element().qualified_class_name_with_specialization()
+        self.lg_context.protected_glue_by_class[class_name] = glue_code_str
 
     def _prot_fill_methods(self) -> None:
         if not self._prot_shall_publish():

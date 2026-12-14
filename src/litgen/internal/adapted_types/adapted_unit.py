@@ -13,6 +13,7 @@ from litgen.internal.adapted_types.adapted_element import (
     AdaptedElement,
 )
 from litgen.internal.context.litgen_context import LitgenContext
+from litgen.internal.context.namespaces_code_tree import NamespacesCodeTree
 from litgen.internal.context.type_synonyms import PydefOrStub
 
 
@@ -21,6 +22,8 @@ class AdaptedUnit(AdaptedBlock):
         global_progress_bars().start_progress_bar(_PROGRESS_BAR_TITLE_ADAPTED_ELEMENTS)
         super().__init__(lg_context, unit)
         self.options.check_options_consistency()
+        self._custom_stub = self._main_module_custom_code(PydefOrStub.Stub)
+        self._custom_pydef = self._main_module_custom_code(PydefOrStub.Pydef)
         global_progress_bars().stop_progress_bar(_PROGRESS_BAR_TITLE_ADAPTED_ELEMENTS)
 
     # override
@@ -42,32 +45,26 @@ class AdaptedUnit(AdaptedBlock):
 
     def str_stub(self) -> str:
         global_progress_bars().start_progress_bar(_PROGRESS_BAR_TITLE_STUB)
+        self.lg_context.namespaces_stub = NamespacesCodeTree(self.options, PydefOrStub.Stub)
         r = AdaptedElement.str_stub(self)
 
         context_namespaces_code = self.lg_context.namespaces_stub.full_tree_code(self.options._indent_python_spaces())
         r += context_namespaces_code
 
-        r += self._main_module_custom_code(PydefOrStub.Stub)
+        r += self._custom_stub
 
         global_progress_bars().stop_progress_bar(_PROGRESS_BAR_TITLE_STUB)
         return r
 
     def str_pydef(self) -> str:
         global_progress_bars().start_progress_bar(_PROGRESS_BAR_TITLE_PYDEF)
+        self.lg_context.namespaces_pydef = NamespacesCodeTree(self.options, PydefOrStub.Pydef)
         r = AdaptedElement.str_pydef(self)
 
         context_namespaces_code = self.lg_context.namespaces_pydef.full_tree_code(self.options._indent_cpp_spaces())
         r += context_namespaces_code
 
-        r += self._main_module_custom_code(PydefOrStub.Pydef)
+        r += self._custom_pydef
 
         global_progress_bars().stop_progress_bar(_PROGRESS_BAR_TITLE_PYDEF)
         return r
-
-    # override : not needed, use AdaptedBlock version
-    # def _str_stub_lines(self) -> List[str]:
-    #     raise ValueError("To be completed")
-
-    # override : not needed, use AdaptedBlock version
-    # def _str_pydef_lines(self) -> List[str]:
-    #     raise ValueError("To be completed")
