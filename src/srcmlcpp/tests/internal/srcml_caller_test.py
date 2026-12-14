@@ -72,3 +72,23 @@ def test_srcml_does_not_modify_code():
     // A lambda
     auto fnSub = [](int a, int b) { return b - a;};
     """)
+
+
+def test_extract_source_without_serializing_xml() -> None:
+    from unittest.mock import patch
+    from xml.etree import ElementTree as ET
+
+    unit = ET.fromstring("<unit><expr>a &lt; b &amp;&amp; <name>café</name></expr>;\n</unit>")
+    with patch.object(ET, "tostring", side_effect=AssertionError("unexpected XML serialization")):
+        assert code_to_srcml.srcml_to_code(unit) == "a < b && café;\n"
+        assert code_to_srcml.srcml_to_code(unit[0]) == "a < b && café;\n"
+        assert code_to_srcml.srcml_to_code(ET.Element("block")) == ""
+
+
+def test_srcml_escape_and_newlines() -> None:
+    from xml.etree import ElementTree as ET
+
+    element = ET.fromstring('<name>a<escape char="0x09"/>b</name>')
+    assert code_to_srcml.srcml_to_code(element) == "a\tb"
+    element = ET.fromstring("<name>a&#13;b</name>")
+    assert code_to_srcml.srcml_to_code(element) == "a\nb"

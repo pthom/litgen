@@ -174,17 +174,29 @@ class _SrcmlCaller:
         return element
 
     def srcml_to_code(self, encoding: str, element: ET.Element) -> str:
-        """
-        Calls srcml with the given srcml xml element and return the corresponding code
-        """
+        """Recover the C++ source, including the trailing text of a selected subtree."""
         if element is None:
             return "<srcml_to_code(None)>"
 
+        self._stats_srcml_to_code.start()
+        try:
+            # srcML stores ordinary C++ as mixed XML text. Escape nodes encode characters in attributes.
+            if encoding == "utf-8" and all(
+                isinstance(node.tag, str) and not node.tag.endswith("escape") for node in element.iter()
+            ):
+                code = "".join(element.itertext())
+                if not element.tag.endswith("unit"):
+                    code += element.tail or ""
+                if "\r" not in code:
+                    return code
+            return self._decode_with_srcml(encoding, element)
+        finally:
+            self._stats_srcml_to_code.stop()
+
+    def _decode_with_srcml(self, encoding: str, element: ET.Element) -> str:
         unit_element = _embed_element_into_unit(element)
         xml_bytes: bytes = ET.tostring(unit_element, encoding="utf8", method="xml")
         xml_str = xml_bytes.decode("utf8")
-
-        self._stats_srcml_to_code.start()
 
         code_str: str
         if _USE_PYTHON_SRCML_CALLER_MODULE:
@@ -192,7 +204,6 @@ class _SrcmlCaller:
         else:
             code_str = self._make_cpp_str_by_subprocess(xml_bytes, encoding)
 
-        self._stats_srcml_to_code.stop()
         return code_str
 
     def total_time(self) -> float:
