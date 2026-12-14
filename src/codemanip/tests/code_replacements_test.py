@@ -32,3 +32,43 @@ def test_code_replacements():
     s = "cv::Sizeounette cv::Size s = cv::Size()"
     r = replacements_list.first_replacement().apply(s)
     assert r == "cv::Sizeounette Size s = Size()"
+
+
+def test_repeated_replacements_follow_rule_edits() -> None:
+    import re
+    from unittest.mock import patch
+
+    rules = RegexReplacementList()
+    rules.add_replacement("a", "b")
+    first = rules.first_replacement()
+    with patch.object(first, "apply", wraps=first.apply) as apply:
+        assert rules.apply("a") == "b"
+        apply.reset_mock()
+        assert rules.apply("a") == "b"
+        apply.assert_not_called()
+
+    first.by_what = "c"
+    assert rules.apply("a") == "c"
+    first.replace_what_re = re.compile("z")
+    assert rules.apply("a") == "a"
+    rules.replacements[0] = code_replacements.RegexReplacement("a", "x")
+    assert rules.apply("a") == "x"
+    rules.add_first_replacement("a", "y")
+    assert rules.apply("a") == "y"
+    rules.replacements.reverse()
+    assert rules.apply("a") == "x"
+    rules.replacements.clear()
+    assert rules.apply("a") == "a"
+
+
+def test_custom_replacement_can_depend_on_external_state() -> None:
+    class CustomReplacement(code_replacements.RegexReplacement):
+        def apply(self, s: str) -> str:
+            return value
+
+    value = "first"
+    rules = RegexReplacementList()
+    rules.add_last_regex_replacement(CustomReplacement("a", "b"))
+    assert rules.apply("a") == "first"
+    value = "second"
+    assert rules.apply("a") == "second"

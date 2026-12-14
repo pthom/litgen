@@ -37,9 +37,12 @@ class RegexReplacement:
 
 class RegexReplacementList:
     replacements: list[RegexReplacement]
+    _max_cached_results = 1024
 
     def __init__(self) -> None:
         self.replacements = []
+        self._cached_rules: list[tuple[Pattern[str], str]] = []
+        self._results: dict[str, str] = {}
 
     @staticmethod
     def from_string(lines: str) -> RegexReplacementList:
@@ -53,6 +56,26 @@ class RegexReplacementList:
         return r
 
     def apply(self, s: str) -> str:
+        if not self.replacements:
+            return s
+
+        # Both the list and its rules are publicly editable, including after a merge.
+        rules = []
+        for rule in self.replacements:
+            if type(rule) is not RegexReplacement:
+                return self._apply_uncached(s)
+            rules.append((rule.replace_what_re, rule.by_what))
+        if rules != self._cached_rules:
+            self._cached_rules = rules
+            self._results.clear()
+
+        if s not in self._results:
+            if len(self._results) >= self._max_cached_results:
+                self._results.clear()
+            self._results[s] = self._apply_uncached(s)
+        return self._results[s]
+
+    def _apply_uncached(self, s: str) -> str:
         previous_s = None
         r = s
         max_iterations = 3
