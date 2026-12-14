@@ -13,6 +13,7 @@ from srcmlcpp.cpp_types.cpp_enum import CppEnum
 from srcmlcpp.cpp_types.scope.cpp_scope import CppScope
 
 if TYPE_CHECKING:
+    from litgen.internal.custom_bindings import CustomBindings
     from litgen.options import LitgenOptions
 
 
@@ -50,6 +51,8 @@ class LitgenContext:
     encountered_cpp_enums: list[CppEnum]
     namespaces_stub: NamespacesCodeTree
     namespaces_pydef: NamespacesCodeTree
+    # A generator can switch between different sets of custom bindings as it processes headers.
+    emitted_main_module_bindings: set[tuple[CustomBindings, PydefOrStub]]
     # Per-scope replacement caches for default value translation.
     # Key: CppScope.str_cpp (e.g., "" for root, "Snippets" for a namespace).
     _scoped_replacements: dict[str, ReplacementsCache]
@@ -75,6 +78,7 @@ class LitgenContext:
         self.options = options
         self.encountered_cpp_boxed_types = set()
         self.encountered_cpp_enums = []
+        self.emitted_main_module_bindings = set()
         self.namespaces_stub = NamespacesCodeTree(self.options, PydefOrStub.Stub)
         self.namespaces_pydef = NamespacesCodeTree(self.options, PydefOrStub.Pydef)
         self._scoped_replacements = {}

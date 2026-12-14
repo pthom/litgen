@@ -2,6 +2,27 @@ import litgen
 from codemanip import code_utils
 
 
+def test_main_module_custom_code_once_per_generator() -> None:
+    options = litgen.LitgenOptions()
+    options.custom_bindings.add_custom_bindings_to_main_module(
+        stub_code="def added() -> int: ...", pydef_code='LG_MODULE.def("added", [](){ return 1; });'
+    )
+    other = litgen.LitgenOptions()
+    other.custom_bindings.add_custom_bindings_to_main_module(
+        stub_code="def other() -> int: ...", pydef_code='LG_MODULE.def("other", [](){ return 2; });'
+    )
+    for _ in range(2):
+        generator = litgen.LitgenGenerator(options)
+        generator.process_cpp_code("void First();", "first.h")
+        generator.lg_context.options = other
+        generator.process_cpp_code("void Second();", "second.h")
+        generator.lg_context.options = options
+        generator.process_cpp_code("void Third();", "third.h")
+        for name in ("added", "other"):
+            assert generator.stub_code().count(f"def {name}(") == 1
+            assert generator.pydef_code().count(f'm.def("{name}"') == 1
+
+
 def test_custom_code():
     code = """
     namespace RootNs{

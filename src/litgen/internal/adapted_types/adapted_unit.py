@@ -13,6 +13,7 @@ from litgen.internal.adapted_types.adapted_element import (
     AdaptedElement,
 )
 from litgen.internal.context.litgen_context import LitgenContext
+from litgen.internal.context.type_synonyms import PydefOrStub
 
 
 class AdaptedUnit(AdaptedBlock):
@@ -26,6 +27,19 @@ class AdaptedUnit(AdaptedBlock):
     def cpp_element(self) -> CppUnit:
         return cast(CppUnit, self._cpp_element)
 
+    def _main_module_custom_code(self, output: PydefOrStub) -> str:
+        bindings = self.options.custom_bindings
+        key = (bindings, output)
+        if key in self.lg_context.emitted_main_module_bindings:
+            return ""
+        code = bindings._pub_make_main_module_custom_code(
+            is_pydef=output == PydefOrStub.Pydef, pydef_main_module_var_name="m"
+        )
+        if code is None:
+            return ""
+        self.lg_context.emitted_main_module_bindings.add(key)
+        return code
+
     def str_stub(self) -> str:
         global_progress_bars().start_progress_bar(_PROGRESS_BAR_TITLE_STUB)
         r = AdaptedElement.str_stub(self)
@@ -33,12 +47,7 @@ class AdaptedUnit(AdaptedBlock):
         context_namespaces_code = self.lg_context.namespaces_stub.full_tree_code(self.options._indent_python_spaces())
         r += context_namespaces_code
 
-        # custom bindings for the global namespace
-        custom_code = self.options.custom_bindings._pub_make_main_module_custom_code(
-            is_pydef=False, pydef_main_module_var_name="m"
-        )
-        if custom_code is not None:
-            r += custom_code
+        r += self._main_module_custom_code(PydefOrStub.Stub)
 
         global_progress_bars().stop_progress_bar(_PROGRESS_BAR_TITLE_STUB)
         return r
@@ -50,12 +59,7 @@ class AdaptedUnit(AdaptedBlock):
         context_namespaces_code = self.lg_context.namespaces_pydef.full_tree_code(self.options._indent_cpp_spaces())
         r += context_namespaces_code
 
-        # custom bindings for the global namespace
-        custom_code = self.options.custom_bindings._pub_make_main_module_custom_code(
-            is_pydef=True, pydef_main_module_var_name="m"
-        )
-        if custom_code is not None:
-            r += custom_code
+        r += self._main_module_custom_code(PydefOrStub.Pydef)
 
         global_progress_bars().stop_progress_bar(_PROGRESS_BAR_TITLE_PYDEF)
         return r
