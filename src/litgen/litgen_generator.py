@@ -82,10 +82,19 @@ class LitgenGenerator:
     def write_generated_code(
         self, output_cpp_pydef_file: str, output_stub_pyi_file: str, output_cpp_glue_code_file: str = ""
     ) -> None:
-        pydef_code = self.pydef_code()
+        # Prepare every output before writing any file. The two C++ regions often share a file.
+        cpp_regions = {"litgen_pydef": self.pydef_code()}
         stub_code = self.stub_code()
+        glue_code = self.glue_code()
+        separate_glue = bool(output_cpp_glue_code_file) and not (
+            os.path.isfile(output_cpp_pydef_file)
+            and os.path.isfile(output_cpp_glue_code_file)
+            and os.path.samefile(output_cpp_pydef_file, output_cpp_glue_code_file)
+        )
+        if not separate_glue:
+            cpp_regions["litgen_glue_code"] = glue_code
         try:
-            code_utils.write_generated_code_between_markers(output_cpp_pydef_file, "litgen_pydef", pydef_code)
+            cpp_file_code = code_utils.generate_code_for_regions(output_cpp_pydef_file, cpp_regions)
         except (FileNotFoundError, RuntimeError):
             logging.warning(help_pybind_file(output_cpp_pydef_file, self.options().bind_library))
             raise
@@ -100,22 +109,23 @@ class LitgenGenerator:
                     logging.warning(f"Failed to run black formatter on {output_stub_pyi_file}")
                 else:
                     stub_file_code = formatted
-            code_utils.write_text_file(output_stub_pyi_file, stub_file_code)  # writes only if the content changed
         except (FileNotFoundError, RuntimeError):
             logging.warning(help_stub_file(output_stub_pyi_file))
             raise
 
-        if len(output_cpp_glue_code_file) == 0:
-            output_cpp_glue_code_file = output_cpp_pydef_file
-        glue_code = self.glue_code()
-        try:
-            code_utils.write_generated_code_between_markers(output_cpp_glue_code_file, "litgen_glue_code", glue_code)
-        except (FileNotFoundError, RuntimeError):
-            if output_cpp_glue_code_file != output_cpp_pydef_file:
+        if separate_glue:
+            try:
+                glue_file_code = code_utils.generate_code_between_markers(
+                    output_cpp_glue_code_file, "litgen_glue_code", glue_code
+                )
+            except (FileNotFoundError, RuntimeError):
                 logging.warning(help_glue_file(output_cpp_glue_code_file))
-            else:
-                logging.warning(help_stub_file(output_stub_pyi_file))
                 raise
+
+        code_utils.write_text_file(output_cpp_pydef_file, cpp_file_code)
+        code_utils.write_text_file(output_stub_pyi_file, stub_file_code)
+        if separate_glue:
+            code_utils.write_text_file(output_cpp_glue_code_file, glue_file_code)
 
     def options(self) -> LitgenOptions:
         return self.lg_context.options
@@ -231,6 +241,7 @@ def write_generated_code_for_files(
     generator = LitgenGenerator(options, omit_boxed_types)
     for cpp_header in input_cpp_header_files:
         generator.process_cpp_file(cpp_header)
+    if input_cpp_header_files:
         generator.write_generated_code(output_cpp_pydef_file, output_stub_pyi_file, output_cpp_glue_code_file)
 
     if _SRCML_CALLER.total_time() > 3.0 and options.srcmlcpp_options.flag_show_progress:
