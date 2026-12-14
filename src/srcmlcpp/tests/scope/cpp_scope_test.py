@@ -332,3 +332,27 @@ def test_make_terse_scoped_identifier():
     context = "N0::N1::N3"
     r = _make_terse_scoped_identifier(scoped_identifier, context)
     assert r == "N2::S2::s1"
+
+
+def test_qualification_cache_is_local_to_unit_and_scope() -> None:
+    from unittest.mock import patch
+    from srcmlcpp.cpp_types.scope import cpp_scope_identifiers
+
+    options = srcmlcpp.SrcmlcppOptions()
+    code = "namespace A { struct Item {}; } namespace B { struct Item {}; }"
+    unit = srcmlcpp.code_to_cpp_unit(options, code)
+    identifiers = unit._scope_identifiers
+    a = srcmlcpp.CppScope.from_string("A")
+    b = srcmlcpp.CppScope.from_string("B")
+    qualify = cpp_scope_identifiers.apply_scoped_identifiers_to_code
+    with patch.object(cpp_scope_identifiers, "apply_scoped_identifiers_to_code", wraps=qualify) as lookup:
+        assert identifiers.qualify_cpp_code("Item()", a) == "A::Item()"
+        assert identifiers.qualify_cpp_code("Item()", a) == "A::Item()"
+        assert lookup.call_count == 1
+        assert identifiers.qualify_cpp_code("Item()", b) == "B::Item()"
+        assert identifiers.qualify_cpp_code("::Item", a) == "::Item"
+
+    other = srcmlcpp.code_to_cpp_unit(options, "struct Other {};")
+    assert other._scope_identifiers.qualify_cpp_code("Item()", a) == "Item()"
+    identifiers.fill_cache(other.all_cpp_elements_recursive())
+    assert identifiers.qualify_cpp_code("Item()", a) == "Item()"

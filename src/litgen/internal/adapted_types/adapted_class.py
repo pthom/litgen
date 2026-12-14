@@ -515,7 +515,7 @@ class AdaptedClass(AdaptedElement):
         # as mentioned in the options (see LitgenOptions.class_template_options)
         # and bail out
         if self.cpp_element().is_template_partially_specialized():
-            template_instantiations = self._tpl_split_into_template_instantiations()
+            template_instantiations = self._tpl_instantiations
             if len(template_instantiations.adapted_classes) == 0:
                 return []
             else:
@@ -668,7 +668,7 @@ class AdaptedClass(AdaptedElement):
         # as mentioned in the options (see LitgenOptions.class_template_options)
         # and bail out
         if self.cpp_element().is_template_partially_specialized():
-            template_instantiations = self._tpl_split_into_template_instantiations()
+            template_instantiations = self._tpl_instantiations
             if len(template_instantiations.adapted_classes) == 0:
                 return []
             else:
@@ -1016,7 +1016,8 @@ class AdaptedClass(AdaptedElement):
 
         return new_adapted_class
 
-    def _tpl_split_into_template_instantiations(self) -> _AdaptedInstantiatedTemplateClasses:
+    @cached_property
+    def _tpl_instantiations(self) -> _AdaptedInstantiatedTemplateClasses:
         assert self.cpp_element().is_template_partially_specialized()
 
         matching_template_spec = None

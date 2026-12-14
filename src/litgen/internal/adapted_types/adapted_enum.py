@@ -188,6 +188,7 @@ class AdaptedEnum(AdaptedElement):
         self.adapted_enum_decls = []
         self._fill_children()
 
+        self._replacements: dict[bool, RegexReplacementList] = {}
         replacements = self.cpp_to_python_replacements()
         scope = self.cpp_element().cpp_scope(include_self=False)
         self.lg_context.get_scoped_replacements(scope).store_replacements(replacements)
@@ -216,10 +217,13 @@ class AdaptedEnum(AdaptedElement):
                     self.adapted_enum_decls.append(new_adapted_decl)
 
     def cpp_to_python_replacements(self, from_inside_block: bool = False) -> RegexReplacementList:
-        r = RegexReplacementList()
-        for decl in self.adapted_enum_decls:
-            r.merge_replacements(decl.cpp_to_python_replacements(from_inside_block))
-        return r
+        """Shared rules. Unprefixed names may only be replaced inside the enum."""
+        if from_inside_block not in self._replacements:
+            rules = RegexReplacementList()
+            for decl in self.adapted_enum_decls:
+                rules.merge_replacements(decl.cpp_to_python_replacements(from_inside_block))
+            self._replacements[from_inside_block] = rules
+        return self._replacements[from_inside_block]
 
     # override
     def stub_lines(self) -> list[str]:

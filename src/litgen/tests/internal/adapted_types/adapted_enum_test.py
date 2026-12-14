@@ -172,3 +172,15 @@ def test_enum_int():
             b = enum.auto() # (= 1)
         """,
     )
+
+
+def test_enum_replacements_cached_separately_inside_and_outside() -> None:
+    options = litgen.LitgenOptions()
+    code = "enum Flags { Read = 1, Write = 2, Both = Read | Write };"
+    enum = AdaptedEnum(LitgenContext(options), srcmlcpp_main.code_first_enum(options.srcmlcpp_options, code))
+    inside = enum.cpp_to_python_replacements(from_inside_block=True)
+    outside = enum.cpp_to_python_replacements()
+    assert inside.apply("Read | Write") == "Flags.read | Flags.write"
+    assert outside.apply("Read | Write") == "Read | Write"
+    assert enum.cpp_to_python_replacements(from_inside_block=True) is inside
+    assert enum.cpp_to_python_replacements(from_inside_block=False) is outside

@@ -8,11 +8,14 @@ class CppScopeIdentifiers:
 
     def __init__(self) -> None:
         self._scoped_identifiers = []
+        self._qualified_code: dict[tuple[str, tuple[str, ...]], str] = {}
 
     def fill_cache(self, all_elements: list[CppElement]) -> None:
         from srcmlcpp.cpp_types import CppStruct, CppFunctionDecl, CppEnum
         from srcmlcpp.cpp_types.decls_types.cpp_decl import CppDecl, CppDeclContext
 
+        self._scoped_identifiers.clear()
+        self._qualified_code.clear()
         for element in all_elements:
             element_scope = element.cpp_scope()
             shall_add = False
@@ -49,18 +52,8 @@ class CppScopeIdentifiers:
 
         qualify_cpp_code() should return the fully qualified version of cpp_code
         """
-        new_code = cpp_code
-
-        # cached_scope = N
-        # scope = A::ClassNoDefaultCtor
-        # scoped_identifier = foo
-        # => can't access
-
-        # cached_scope = N
-        # scope = A::ClassNoDefaultCtor
-        # scoped_identifier = N::Foo
-        # => can access
-        new_code = apply_scoped_identifiers_to_code(
-            new_code, current_scope.scope_hierarchy_prefix_list, self._scoped_identifiers
-        )
-        return new_code
+        prefixes = current_scope.scope_hierarchy_prefix_list
+        key = (cpp_code, tuple(prefixes))
+        if key not in self._qualified_code:
+            self._qualified_code[key] = apply_scoped_identifiers_to_code(cpp_code, prefixes, self._scoped_identifiers)
+        return self._qualified_code[key]

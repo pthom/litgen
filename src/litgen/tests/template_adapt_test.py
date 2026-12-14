@@ -312,3 +312,32 @@ def test_tpl_class_with_synonyms():
                 pass
         ''',
     )
+
+
+def test_class_template_instantiated_once_per_type_in_either_render_order() -> None:
+    from unittest.mock import patch
+    from litgen.internal.adapted_types.adapted_class import AdaptedClass
+
+    for backend in litgen.BindLibraryType:
+        options = litgen.LitgenOptions()
+        options.bind_library = backend
+        options.class_template_options.add_specialization("^Box$", ["int", "float"], ["Number=int"])
+        code = "template<class T> struct Box { T value; T Get(); };"
+        for stub_first in (True, False):
+            unit = litgen.code_to_adapted_unit(options, code)
+            box = unit.adapted_elements[0]
+            assert isinstance(box, AdaptedClass)
+            with patch.object(
+                box, "_tpl_instantiate_template_for_type", wraps=box._tpl_instantiate_template_for_type
+            ) as build:
+                if stub_first:
+                    stub, pydef = unit.str_stub(), unit.str_pydef()
+                else:
+                    pydef, stub = unit.str_pydef(), unit.str_stub()
+                assert "Box_Number = Box_int" in stub
+                for name in ("int", "float"):
+                    assert f"def get(self) -> {name}:" in stub
+                    assert f"&Box<{name}>::Get" in pydef
+                assert unit.str_stub() == stub
+                assert unit.str_pydef() == pydef
+                assert build.call_count == 2
