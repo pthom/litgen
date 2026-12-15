@@ -144,6 +144,37 @@ class Point:
 
 ---
 
+## Generating one module from several headers
+
+Process all headers with one `LitgenGenerator`. This lets Litgen group overloads even when their declarations are in different files.
+
+If the settings vary by header, create a separate `LitgenOptions` object for each configuration. The generator keeps a reference to each header's options until you request output. Mutating a shared object can affect headers already processed.
+
+Here, functions whose names start with `Debug` are excluded only from `internal.h`.
+
+```python
+import litgen
+
+generator = litgen.LitgenGenerator(litgen.LitgenOptions())
+generator.process_cpp_file("public.h")
+
+internal = litgen.LitgenOptions()
+internal.fn_exclude_by_name__regex = "^Debug"
+generator.lg_context.options = internal
+generator.process_cpp_file("internal.h")
+generator.write_generated_code("bindings.cpp", "module.pyi")
+```
+
+### Regenerating files safely
+
+Create the output files before the first run. Put each pair of markers on separate lines, with one marker per line.
+
+- In `bindings.cpp`, put `// <litgen_glue_code>` and `// </litgen_glue_code>` outside the module initialization function.
+- Inside the function, put `// <litgen_pydef>` and `// </litgen_pydef>` where you want the bindings.
+- In `module.pyi`, put `# <litgen_stub>` and `# </litgen_stub>` where you want the stubs.
+
+Keep handwritten code outside these regions. Litgen checks all regions before writing and replaces each changed file atomically. If a later write fails, earlier replacements remain in place.
+
 ## Next steps
 
 You now know how to generate stubs and C++ binding code.

@@ -1,39 +1,13 @@
-# Optional: install srcML command line tool
+# Optional srcML command line tool
 
-[srcML](https://www.srcml.org/) can also be used as a command line tool to generate XML representations of source code. It is used by litgen to generate the bindings.
+Litgen installs [srcml-caller](https://pypi.org/project/srcml-caller/) as a dependency. Its wheels include the native parser, so you can generate bindings without installing the srcML command line tool.
 
-You do not need to install srcML if you are using `litgen`, but it might be useful to have it installed to inspect the generated XML files.
+To inspect the XML produced by the parser installed with Litgen, run this in the same Python environment.
 
-## Either install srcML from pre-compiled binaries
-You can download a pre-compiled version at [srcML.org](https://www.srcml.org/#download)
+```python
+import srcml_caller
 
-For example, on ubuntu 20.04:
-
-```bash
-wget http://131.123.42.38/lmcrs/v1.0.0/srcml_1.0.0-1_ubuntu20.04.deb
-sudo dpkg -i srcml_1.0.0-1_ubuntu20.04.deb
+print(srcml_caller.cpp_to_srcml("void Foo(int x);"))
 ```
 
-## Or build srcML from source
-
-_Note: the build instructions in srcML repository are a bit out of date, which is why these instructions are provided here. It uses a fork of srcML that fixes some compilation issues on the develop branch_
-
-__Install required packages__
-
-On ubuntu:
-```bash
-sudo apt-get install libarchive-dev antlr libxml2-dev libxslt-dev libcurl4-openssl-dev
-````
-
-On macOS:
-```bash
-brew install antlr2 boost
-```
-
-__Clone, build and install srcML__
-```bash
-git clone https://github.com/pthom/srcML.git -b develop_fix_build
-mkdir -p build && cd build
-cmake ../srcML && make -j
-sudo make install
-```
+For a standalone command, [download srcML](https://www.srcml.org/#download) or follow the [upstream build instructions](https://github.com/srcML/srcML/blob/develop/BUILD.md). The command line tool may use a different parser revision from your Python package.

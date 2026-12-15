@@ -1,31 +1,22 @@
-# srcML - C++ parsing advices
+# Parsing C++ with srcML
 
-srcML parses C++ 14 code into XML:
-* it will *never* fail to construct an XML tree from C++ code
-* it will *always* regenerate the exact same original C++ code from the XML tree
+srcML turns C++ source into XML. Some valid C++ constructs produce an unexpected tree. The examples below show how this affects binding generation.
 
-However, there are corner cases where the XML tree is not what you would expect.
-See some gotchas below.
+## Raw control characters
 
+Litgen rejects characters that XML cannot represent directly, including NUL and form feed. `SrcmlcppException` reports the file, line, column and Unicode code point. Remove the raw character or use a C++ escape sequence such as `\f` inside a string literal.
 
-## srcML
+## Brace-initialized default arguments
 
-### Don't use `={}` as function's default parameter value
-
-See [related issue](https://github.com/srcML/srcML/issues/1833)
+By default, `srcmlcpp` works around [srcML issue #1833](https://github.com/srcML/srcML/issues/1833). For example, srcML alone can misread this function as a variable declaration.
 
 ```cpp
-void Foo(int v = {} );
+void Foo(int v = {});
 ```
-is parsed as a declaration statement, whereas
 
-```cpp
-void Foo(int v = 0 );
-```
-is correctly parsed as a function declaration.
+Leave `options.srcmlcpp_options.fix_brace_init_default_value` enabled to handle this case.
 
-
-### Note about mixing auto return and API markers
+## Mixing auto return and API markers
 Mixing API marker and auto return type is not supported.
 
  Such functions will not be parsed correctly!

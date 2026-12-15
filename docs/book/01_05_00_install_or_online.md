@@ -4,7 +4,8 @@ You can either use litgen online, or install it locally.
 
 ## Use litgen online
 
-You do not to install anything. Simply:
+You can try Litgen without installing anything.
+
 1. Set some conversion options
 2. Paste the API of the code for which you want to generate bindings
 3. Generate the binding code (C++ and python stubs), which you can then copy and paste into your project.
@@ -13,11 +14,16 @@ You do not to install anything. Simply:
 
 ## Install litgen locally
 
-If installing locally, you can integrate liten into your building process, and it can generate full C++ bindings files, as well as python stubs (API documentation and declaration).
+To generate C++ bindings and Python stubs as part of your build, install the latest release from PyPI.
 
-Install litgen with pip:
 ```bash
-pip install "litgen@git+https://github.com/pthom/litgen"
+pip install litgen
 ```
 
-Then, follow the instructions in [Quickstart with litgen](litgen_template/README) section.
+If you already use Litgen, upgrade both packages to get the latest parser fixes.
+
+```bash
+pip install --upgrade litgen srcml-caller
+```
+
+Follow the [Quickstart](01_10_00_quickstart.md) to generate your first bindings.

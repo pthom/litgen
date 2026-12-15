@@ -1,5 +1,86 @@
 # Changelog
 
+## [0.24.0] - 2026-12-15
+
+Litgen generates bindings faster, handles overloads split across headers and protects handwritten code during regeneration.
+
+### Performance
+
+Generating the Dear ImGui bindings was roughly twice as fast in our tests. Several changes contributed to the speedup.
+
+- **Fewer repeated lookups.** Litgen caches scope lookups, enum rules and regular expression replacements.
+- **Less parsing.** Stubs and bindings share synthesized constructors and class template specializations.
+- **Less copying.** `srcmlcpp` reuses XML nodes when filtering preprocessor regions and grouping comments.
+- **Faster source extraction.** `srcmlcpp` reads ordinary C++ text directly from XML and calls srcML only when decoding is needed.
+
+### Overloads across headers
+
+Litgen now recognizes free function overloads even when they appear in different headers or separate blocks of the same namespace.
+
+For example, one header declares `void F(int x);` and another declares `void F(double x);`.
+
+- **C++ bindings.** Both pybind11 and nanobind get the correct casts and keep the original registration order. Even if you exclude one overload from Python, the other still gets the cast it needs to compile.
+- **Python stubs.** The two signatures appear together under `@overload`. If two C++ overloads produce the same Python signature, it appears only once.
+
+### Upgrading scripts that use different options per header
+
+**Use a separate `LitgenOptions` object for each configuration.** If all headers use the same settings, no change is needed.
+
+`LitgenGenerator` now waits until you request output to resolve overloads across headers. Changing a shared options object can therefore affect headers you already processed.
+
+In this example, only `internal.h` excludes functions whose names start with `Debug`.
+
+```python
+import litgen
+
+generator = litgen.LitgenGenerator(litgen.LitgenOptions())
+generator.process_cpp_file("public.h")
+
+internal = litgen.LitgenOptions()
+internal.fn_exclude_by_name__regex = "^Debug"
+generator.lg_context.options = internal
+generator.process_cpp_file("internal.h")
+generator.write_generated_code("bindings.cpp", "module.pyi")
+```
+
+### Safer file generation
+
+Litgen checks all inputs and output regions before writing the first file.
+
+- **Missing files.** If a header, binding file, stub or separate glue file is missing, `write_generated_code_for_files` leaves existing outputs untouched.
+- **Invalid markers.** Each generated region needs one opening marker followed by one closing marker. Duplicate or overlapping regions stop generation.
+- **Interrupted writes.** Litgen replaces each changed file atomically. A failed write leaves that file intact. Earlier replacements are not rolled back.
+- **Unchanged files.** Regenerating identical content preserves the file's modification time.
+
+### Custom bindings and repeated generation
+
+You can reuse options across generators and render an adapted unit more than once.
+
+- **Custom bindings.** Each generator emits the main module's custom bindings once.
+- **Repeated rendering.** Rendering the same unit again no longer duplicates namespace contents, protected method helpers or virtual method trampolines.
+
+### Warnings about skipped template specializations
+
+Litgen now identifies the member, parameter or return type that caused it to skip a declaration.
+
+Suppose you configured only `Box<int>` and your header contains `void Show(Box<float> arg);`. The warning names `Show` and its parameter `arg`, then points to `LitgenOptions.class_template_options`.
+
+To silence these warnings, use the new `LitgenTemplateTypeIgnore` category.
+
+```python
+import srcmlcpp
+
+options.srcmlcpp_options.ignored_warnings.append(srcmlcpp.WarningType.LitgenTemplateTypeIgnore)
+```
+
+This leaves the warning settings for skipped template classes and functions unchanged.
+
+### Parsing and diagnostics
+
+- **Source locations.** Diagnostics keep the original text even after you parse another snippet or a newer version of the same file.
+- **Invalid characters.** Raw control characters forbidden in XML, including NUL and form feed, raise `SrcmlcppException` before calling srcML. The message gives the source location and Unicode code point.
+- **XML edits.** Editing a method's XML now updates the enclosing class's `str_code_verbatim()`. Separate template specializations remain independent.
+
 ## [0.23.0] - 2026-12-01
 
 ### Breaking changes
